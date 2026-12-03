@@ -457,6 +457,16 @@ test('a probe that rejects falls back to medium and ready still resolves', async
   expect(qc.tier).toBe('medium');
 });
 
+test('a probe that rejects says so once in the console', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const err = new Error('x');
+  const { qc } = setup({ probe: vi.fn(async () => Promise.reject(err)) });
+  await qc.ready;
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('dicer: quality probe failed'), err);
+  warn.mockRestore();
+});
+
 test('dispose() stops reacting to frames and shader errors', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const { qc, renderer } = setup({ ms: 2 });

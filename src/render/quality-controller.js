@@ -51,7 +51,11 @@ export function createQualityController({
   renderer,
   getSetting,
   probe = (r, o) => import('./gpu-probe.js').then((m) => m.runProbe(r, o)),
-  remember = (t) => import('./gpu-probe.js').then((m) => m.rememberTier(t), () => {}),
+  remember = (t) =>
+    import('./gpu-probe.js').then(
+      (m) => m.rememberTier(t, { gl: renderer.glRenderer?.getContext?.() }),
+      () => {},
+    ),
   atlas,
   notify = () => {},
   localize = (k) => globalThis.game?.i18n?.localize?.(k) ?? k,
@@ -205,7 +209,8 @@ export function createQualityController({
     let result = null;
     try {
       result = await probe(renderer.glRenderer, { atlas });
-    } catch {
+    } catch (err) {
+      console.warn('dicer: quality probe failed; auto uses medium until rolls move it', err);
       result = null;
     }
     if (disposed) return;

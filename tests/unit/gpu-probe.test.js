@@ -269,6 +269,14 @@ describe('cache: keyed by GPU, browser and Dicer version; the median of three ru
     expect((await run(20)).res).toEqual({ msPerFrame: 20, gpu: 'unknown', tier: 'high' });
   });
 
+  test('rememberTier() with no entry yet starts one for this GPU and version: the probe still measures, and keeps the tier', async () => {
+    rememberTier('high', { gl: fakeGl(), version: '1.6.0' });
+    expect(JSON.parse(localStorage.getItem(KEY)).tier).toBe('high');
+    expect((await run(20)).res).toEqual({ msPerFrame: 20, gpu: 'unknown', tier: 'high' });
+    rememberTier('ultra', { gl: fakeGl(), version: '1.6.1' });
+    expect((await run(20)).res.tier).toBeUndefined();
+  });
+
   test('a new Dicer version forgets the learned tier', async () => {
     await run(20);
     rememberTier('ultra');

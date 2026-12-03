@@ -593,4 +593,32 @@ describe('build', () => {
     );
     expect(total).toBeLessThanOrEqual(BUDGET);
   });
+  it('the built probe chunk runs: a renderer that throws resolves to the fallback, never rejects', async () => {
+    const file = distFiles().find((p) => /^dist\/gpu-probe-[A-Za-z0-9_-]{8}\.js$/.test(p));
+    expect(file).toBeTruthy();
+    const src = readFileSync(file, 'utf8').replace(/^import\{([^}]*)\}from"\.\/dicer\.js";/, (_, names) =>
+      names
+        .split(',')
+        .map((n) => `const ${n.split(' as ')[1].trim()}=undefined;`)
+        .join(''),
+    );
+    expect(src).not.toMatch(/from"\.\/dicer\.js"/);
+    const url = 'data:text/javascript;base64,' + Buffer.from(src).toString('base64');
+    const mod = await import(/* @vite-ignore */ url);
+    const renderer = {
+      getRenderTarget: () => null,
+      setRenderTarget: () => {},
+      getContext: () => {
+        throw new Error('stub');
+      },
+    };
+    const prev = globalThis.game;
+    globalThis.game = { modules: new Map([['dicer', { version: '9.9.9' }]]) };
+    try {
+      await expect(mod.runProbe(renderer, { atlas: null })).resolves.toEqual({ msPerFrame: 16, gpu: 'unknown' });
+      await expect(mod.runProbe(renderer)).resolves.toEqual({ msPerFrame: 16, gpu: 'unknown' });
+    } finally {
+      globalThis.game = prev;
+    }
+  });
 });

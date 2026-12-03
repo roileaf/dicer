@@ -42,15 +42,33 @@ function writeEntry(entry) {
   }
 }
 
+/** The entry key: GPU string, user agent, Dicer version (the installed one by default). */
+function keyFor(gl, version) {
+  const v = version ?? globalThis.game?.modules?.get?.('dicer')?.version ?? '';
+  return `${gpuName(gl) || 'unknown'}|${globalThis.navigator?.userAgent ?? ''}|${v}`;
+}
+
 /**
  * Remembers the tier the quality controller settled on from real rolls (a raise, or the drop
  * after one), against the current probe entry: the next probe result carries it as `tier`.
- * A new GPU, browser or Dicer version starts a new entry and forgets it.
+ * With no entry for this GPU, browser and Dicer version yet (the probe failed or has not
+ * finished), it starts one with no samples, so the tier is kept and the probe still measures.
+ * A new GPU, browser or Dicer version starts a new entry and forgets it. Never throws.
  * @param {string} tier
+ * @param {{gl?: WebGLRenderingContext, version?: string}} [o] the context names the GPU
  */
-export function rememberTier(tier) {
-  const entry = readEntry();
-  if (entry) writeEntry({ ...entry, tier });
+export function rememberTier(tier, o) {
+  try {
+    const entry = readEntry();
+    if (!o?.gl) {
+      if (entry) writeEntry({ ...entry, tier });
+      return;
+    }
+    const key = keyFor(o.gl, o.version);
+    writeEntry(entry?.key === key ? { ...entry, tier } : { key, samples: [], tier });
+  } catch {
+    // best effort
+  }
 }
 
 function resultOf(entry, gpu) {
@@ -101,15 +119,7 @@ async function collectTimers(gl, ext, queries) {
  * @param {{frames?: number, atlas: object, compileTimeoutMs?: number, version?: string}} opts
  *   atlas from loadDigitAtlas(); version defaults to the installed Dicer's
  */
-export async function runProbe(
-  renderer,
-  {
-    frames = 20,
-    atlas,
-    compileTimeoutMs = COMPILE_TIMEOUT_MS,
-    version = globalThis.game?.modules?.get?.('dicer')?.version ?? '',
-  } = {},
-) {
+export async function runProbe(renderer, opts) {
   let target = null;
   let material = null;
   let geometry = null;
@@ -119,15 +129,20 @@ export async function runProbe(
   let openQuery = null;
   const queries = [];
   try {
-    prevTarget = renderer.getRenderTarget?.() ?? null;
-    gl = renderer.getContext();
-    const gpu = gpuName(gl) || 'unknown';
+    // Option defaults are read here, inside the try: a default that throws (a bundler once
+    // lowered the version lookup to an unbound name) must still end at the fallback.
+    const frames = opts?.frames ?? 20;
+    const atlas = opts?.atlas;
+    const compileTimeoutMs = opts?.compileTimeoutMs ?? COMPILE_TIMEOUT_MS;
     try {
       globalThis.localStorage?.removeItem(OLD_CACHE_KEY);
     } catch {
       // storage unavailable
     }
-    const key = `${gpu}|${globalThis.navigator?.userAgent ?? ''}|${version}`;
+    prevTarget = renderer.getRenderTarget?.() ?? null;
+    gl = renderer.getContext();
+    const gpu = gpuName(gl) || 'unknown';
+    const key = keyFor(gl, opts?.version);
     const stored = readEntry();
     const entry = stored?.key === key ? stored : { key, samples: [] };
     if (entry.samples.length >= SAMPLES) return resultOf(entry, gpu);
