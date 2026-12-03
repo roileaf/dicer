@@ -2,6 +2,7 @@
 
 ## 1.5.10 (unreleased)
 
+- **Advantage and fortune in Throw by hand.** The **Throw by hand** window now has the same pair of buttons as the chat dice bar for your system: **Adv** / **Dis** in D&D 5e and similar systems, **Fortune** / **Misfortune** in PF2e and SF2e, **Edge** / **Bane** in Draw Steel. Advantage throws two d20s and keeps the higher. Hiding the pair in the chat dice bar hides it here too.
 - **Everyone starts with a different pet.** A player who has not picked a pet gets one chosen from their user, instead of everyone starting as a mimic. It stays the same on every screen and from one session to the next, and picking a pet in **My pet** replaces it.
 - **Pets are seen angled by default.** **Pet view** now starts on **Angled**, which shows their faces and bodies. A view you already picked is kept.
 - **Fixed: d20s sometimes came to rest on an edge.** About one lone d20 throw in seven froze balanced on an edge or tilted, so the result was hard to read or looked like a different number. Only dice thrown by hand were nudged off an edge; now every throw is.

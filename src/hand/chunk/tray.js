@@ -24,6 +24,9 @@ import {
   formulaFromCounts,
   coreMode,
   stepCount,
+  chatFormula,
+  toggleAdv,
+  trayFor,
 } from './tray-dice.js';
 
 // The pure core lives in tray-dice.js (shared with the chat dock); re-exported unchanged.
@@ -107,9 +110,22 @@ export async function throwTray(
   }
 }
 
+/** The system's roll helper pair (advantage, fortune...) as the chat dock offers it, or null. */
+const helperNow = () => {
+  try {
+    return trayFor().helper;
+  } catch {
+    return null;
+  }
+};
+
+/** The formula a choice throws: the dice and modifier, with the roll helper on (adv 1) or its opposite (-1). */
+const formulaOf = ({ counts = {}, modifier = 0, adv = 0 } = {}) =>
+  adv ? chatFormula({ counts, modifier, adv }, helperNow()) : formulaFromCounts(counts, modifier);
+
 /** What the window shows for a choice: the formula, and whether Throw / Clear do anything. */
-export function trayView({ counts = {}, modifier = 0 } = {}) {
-  const formula = formulaFromCounts(counts, modifier);
+export function trayView({ counts = {}, modifier = 0, adv = 0 } = {}) {
+  const formula = formulaOf({ counts, modifier, adv });
   // how many dice it throws (the formula itself is shown above, too long for the button)
   const n = TRAY_DICE.reduce((sum, k) => sum + countOf(counts?.[k]), 0);
   let throwLabel = loc('DICER.Tray.ThrowNone');
@@ -119,9 +135,12 @@ export function trayView({ counts = {}, modifier = 0 } = {}) {
 }
 
 /** The tray window's context: the dice with their counts, the modifier, the modes, the formula. */
-export function trayContext({ counts = {}, modifier = 0, mode } = {}) {
+export function trayContext({ counts = {}, modifier = 0, mode, adv = 0 } = {}) {
   mode = TRAY_MODES.includes(mode) ? mode : coreMode();
+  const helper = helperNow();
+  const side = (dir, label, hint, icon) => ({ dir, label: loc(`DICER.ChatTray.${label}`), hint: loc(`DICER.ChatTray.${hint}`), icon, pressed: adv === dir });
   return {
+    helpers: helper ? [side(1, helper.up, helper.upHint, 'fa-angles-up'), side(-1, helper.down, helper.downHint, 'fa-angles-down')] : null,
     dice: TRAY_DICE.map((key) => ({
       key,
       count: countOf(counts[key]),
@@ -136,7 +155,7 @@ export function trayContext({ counts = {}, modifier = 0, mode } = {}) {
       label: loc(`DICER.Tray.Modes.${value}`),
       selected: value === mode,
     })),
-    ...trayView({ counts, modifier }),
+    ...trayView({ counts, modifier, adv }),
   };
 }
 
@@ -167,6 +186,7 @@ export function paintTray(root, state, { syncModifier = false } = {}) {
   }
   const clear = root.querySelector('[data-action="clear"]');
   if (clear) clear.disabled = !view.canClear;
+  for (const b of root.querySelectorAll('.dicer-tray-adv')) b.setAttribute('aria-pressed', String(Number(b.dataset.adv) === (state.adv ?? 0)));
   const mod = root.querySelector('[name="modifier"]');
   if (mod && syncModifier) mod.value = String(modOf(state.modifier));
 }
@@ -190,7 +210,10 @@ export function wireTray(root, state, onChange = () => {}) {
   root.addEventListener('click', (event) => {
     const t = event.target.closest?.('button');
     if (!t || !root.contains(t)) return;
-    if (t.matches('.dicer-tray-add')) step(t.dataset.die, event.shiftKey ? -1 : 1);
+    if (t.matches('.dicer-tray-adv')) {
+      Object.assign(state, toggleAdv({ counts: state.counts, adv: state.adv ?? 0 }, Number(t.dataset.adv), helperNow()));
+      changed();
+    } else if (t.matches('.dicer-tray-add')) step(t.dataset.die, event.shiftKey ? -1 : 1);
     else if (t.matches('.dicer-tray-remove')) step(t.dataset.die, -1);
     else if (t.dataset.modStep) {
       state.modifier = modOf(modOf(state.modifier) + Number(t.dataset.modStep));
@@ -269,6 +292,9 @@ const TRAY_CSS = `
   align-items: center; justify-content: center; border-radius: 50%; font-size: 0.7em;
 }
 .dicer-tray-row { display: flex; align-items: center; gap: 0.5rem; }
+.dicer-tray-helpers { display: flex; gap: 0.4rem; }
+.dicer-tray-adv { flex: 1; margin: 0; }
+.dicer-tray-adv[aria-pressed="true"] { border-color: var(--color-warm-2, #ff6400); background: rgba(255, 100, 0, 0.14); color: var(--color-warm-2, #ff6400); }
 .dicer-tray-row label { flex: 0 0 6.5em; }
 .dicer-tray-row select, .dicer-tray-stepper { flex: 1; }
 .dicer-tray-stepper { display: flex; gap: 0.25rem; }
@@ -289,7 +315,7 @@ function injectStyle() {
 }
 
 /** What the window last showed (kept for its next opening). */
-const last = { counts: {}, modifier: 0, mode: undefined };
+const last = { counts: {}, modifier: 0, mode: undefined, adv: 0 };
 /** The choice to throw: the dice picked (kept in `last`), the modifier and mode from the form. */
 const choiceOf = (form) => {
   const v = (name) => form.elements.namedItem(name)?.value;
@@ -297,6 +323,7 @@ const choiceOf = (form) => {
     counts: Object.fromEntries(TRAY_DICE.map((k) => [k, countOf(last.counts[k])])),
     modifier: modOf(v('modifier')),
     mode: v('mode'),
+    adv: last.adv ?? 0,
   };
 };
 
@@ -333,7 +360,7 @@ function trayClass() {
     }
 
     static #onClear() {
-      Object.assign(last, { counts: {}, modifier: 0 });
+      Object.assign(last, { counts: {}, modifier: 0, adv: 0 });
       return this.render();
     }
 
@@ -347,7 +374,7 @@ function trayClass() {
       }
       await this.minimize?.();
       try {
-        await throwTray(choice);
+        await throwTray({ ...choice, formula: choice.adv ? formulaOf(choice) : undefined });
       } catch (err) {
         console.warn('dicer: the dice tray could not post its roll', err);
         globalThis.ui?.notifications?.warn(loc('DICER.Tray.Failed'));

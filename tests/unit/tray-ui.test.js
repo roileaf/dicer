@@ -182,3 +182,42 @@ test('paintTray works on a re-rendered form (wiring is per element, painting per
   click(addBtn(form, 'd4')); // listeners survive the re-render (delegated on the form)
   expect(state.counts.d4).toBe(2);
 });
+
+test("the system's roll helpers (advantage, fortune) show as two buttons, as in the chat dock; none without a pair", () => {
+  globalThis.game.system = { id: 'pf2e' };
+  const { form } = mount({ counts: {}, modifier: 0 });
+  const btns = [...form.querySelectorAll('.dicer-tray-adv')];
+  expect(btns.map((b) => b.textContent.trim())).toEqual([localize('DICER.ChatTray.Fortune'), localize('DICER.ChatTray.Misfortune')]);
+  expect(btns.map((b) => b.dataset.adv)).toEqual(['1', '-1']);
+  document.body.innerHTML = '';
+  globalThis.game.system = { id: 'some-system' };
+  expect(mount().form.querySelector('.dicer-tray-adv')).toBeNull();
+});
+
+test('advantage keeps the higher of two d20s, disadvantage the lower; pressing it again turns it off', () => {
+  globalThis.game.system = { id: 'dnd5e' };
+  const { form, state } = mount({ counts: {}, modifier: 2 });
+  const [adv, dis] = form.querySelectorAll('.dicer-tray-adv');
+  click(adv);
+  expect(state.adv).toBe(1);
+  expect(state.counts.d20).toBe(2);
+  expect(formulaText(form)).toBe('2d20kh + 2');
+  expect(adv.getAttribute('aria-pressed')).toBe('true');
+  expect(trayView(state).formula).toBe('2d20kh + 2');
+  click(dis);
+  expect(formulaText(form)).toBe('2d20kl + 2');
+  expect(adv.getAttribute('aria-pressed')).toBe('false');
+  expect(dis.getAttribute('aria-pressed')).toBe('true');
+  click(dis);
+  expect(state.adv).toBe(0);
+  expect(state.counts.d20).toBe(1);
+  expect(formulaText(form)).toBe('1d20 + 2');
+});
+
+test('an add helper (Draw Steel edge) adds its term to the formula', () => {
+  globalThis.game.system = { id: 'draw-steel' };
+  const { form, state } = mount({ counts: { d10: 2 }, modifier: 0 });
+  click(form.querySelector('.dicer-tray-adv[data-adv="1"]'));
+  expect(state.counts.d10).toBe(2);
+  expect(formulaText(form)).toBe('2d10 + 2');
+});

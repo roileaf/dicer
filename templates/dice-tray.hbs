@@ -13,6 +13,13 @@
       </div>
     {{/each}}
   </div>
+  {{#if helpers}}
+  <div class="dicer-tray-helpers">
+    {{#each helpers}}
+      <button type="button" class="dicer-tray-adv" data-adv="{{dir}}" aria-pressed="{{#if pressed}}true{{else}}false{{/if}}" data-tooltip="{{hint}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i> {{label}}</button>
+    {{/each}}
+  </div>
+  {{/if}}
   <div class="dicer-tray-row">
     <label for="dicer-tray-modifier">{{localize "DICER.Tray.Modifier"}}</label>
     <div class="dicer-tray-stepper">
