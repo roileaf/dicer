@@ -11,6 +11,12 @@ import {
 const PENDING_AUTO_TIER = 'medium';
 const NOTIFIED_KEY = 'dicer.quality.dropNotified';
 const MAX_DROPS_LOGGED = 10;
+/** How long a raise waits for its tier's programs before applying anyway. */
+const PREPARE_TIMEOUT_MS = 12000;
+
+/** An idle moment (requestIdleCallback, 2 s at most; a short timer without it). */
+const whenIdle = (cb) =>
+  globalThis.requestIdleCallback ? globalThis.requestIdleCallback(() => cb(), { timeout: 2000 }) : setTimeout(cb, 200);
 
 /** In-memory Storage stand-in: "once per session" means once per page load by default. */
 function memoryStorage() {
@@ -26,7 +32,8 @@ function memoryStorage() {
  * the rest of the session.
  *
  * onChange(cb) listeners get `{ tier, config, reason }` whenever the effective tier changes
- * after ready: reason is 'settings' (refresh()), 'drop' (adaptive) or 'shader' (deferred to a
+ * after ready: reason is 'settings' (refresh()), 'drop' or 'raise' (adaptive), 'settle' (the
+ * tier did not change: the quiet moment after a mid-roll drop) or 'shader' (deferred to a
  * microtask so materials are never swapped in the middle of a render; `safe: true` once the
  * safe flags are on). Shader errors reported before that microtask runs belong to the same
  * failing frame and count as one incident.
@@ -37,7 +44,11 @@ function memoryStorage() {
  * Raise (reason 'raise'): with quality on auto, no adaptive ceiling and no shader failure,
  * frames well under budget (AdaptiveQuality onRaise) lift auto one tier and remember() it; a
  * drop remembers the lower tier, so a raise that did not hold is undone. A probe result's
- * `tier` (the remembered one) lifts auto, never lowers it.
+ * `tier` (the remembered one) lifts auto, never lowers it. A raise is never applied mid-roll:
+ * it waits until busy() is false at an idle() moment, has prepare() compile the new tier's
+ * programs, and checks again (a roll, a drop, a settings change or a shader failure in between
+ * puts it off or cancels it). A drop applies at once; when it lands mid-roll, 'settle' is
+ * emitted at the next quiet moment so what was put off (the environment) is compiled then.
  *
  * @param {Function} [o.probe] runProbe(glRenderer, { atlas }); the lazy probe chunk by default
  * @param {(tier: string) => void} [o.remember] rememberTier from the probe chunk by default
@@ -46,6 +57,13 @@ function memoryStorage() {
  * @param {(key: string) => string} [o.localize]
  * @param {{getItem, setItem}} [o.storage] remembers that the drop notice was shown
  * @param {() => number} [o.now] the clock stamped on each drop (performance.now)
+ * @param {() => boolean} [o.busy] dice are on screen (main: the DiceBox's active rolls)
+ * @param {(cb: () => void) => void} [o.idle] runs cb at an idle moment
+ * @param {(tier: string, config: object, flags: object) => unknown} [o.prepare] compiles a
+ *   tier's programs before a raise applies it; may resolve to done(applied), called once the
+ *   raise was applied (after the 'raise' listeners) or given up. Guarded by prepareTimeoutMs:
+ *   a failed or slow prepare still applies.
+ * @param {number} [o.prepareTimeoutMs]
  */
 export function createQualityController({
   renderer,
@@ -61,6 +79,10 @@ export function createQualityController({
   localize = (k) => globalThis.game?.i18n?.localize?.(k) ?? k,
   storage = memoryStorage(),
   now = () => globalThis.performance?.now?.() ?? Date.now(),
+  busy = () => false,
+  idle = whenIdle,
+  prepare = null,
+  prepareTimeoutMs = PREPARE_TIMEOUT_MS,
 }) {
   // P9-R8: the last adaptive drops, {at, from, to, ...AdaptiveQuality.lastDrop}, for the benchmark.
   const drops = [];
@@ -76,6 +98,9 @@ export function createQualityController({
   let shaderLogged = false;
   let safeLogged = false;
   let notified = false;
+  let raiseQueued = false;
+  let settleQueued = false;
+  let changes = 0; // bumped on every tier change: a raise prepared before one is stale
   const listeners = new Set();
 
   function compute() {
@@ -99,15 +124,75 @@ export function createQualityController({
     }
   }
 
+  function canRaise() {
+    return (
+      !disposed &&
+      adaptiveCeiling === null &&
+      !shaderForcedLow &&
+      tier !== 'ultra' &&
+      String(getSetting('quality') ?? 'auto') === 'auto'
+    );
+  }
+
+  /** Runs fn at the first idle moment with no dice on screen. */
+  function whenQuiet(fn) {
+    idle(() => {
+      if (disposed) return;
+      if (busy()) whenQuiet(fn);
+      else fn();
+    });
+  }
+
   function onRaise() {
-    if (disposed || adaptiveCeiling !== null || tier === 'ultra' || String(getSetting('quality') ?? 'auto') !== 'auto') return;
+    if (raiseQueued || !canRaise()) return;
+    raiseQueued = true;
+    whenQuiet(raise);
+  }
+
+  /**
+   * prepare() for `next`, at most prepareTimeoutMs; resolves to its done callback (a function or
+   * nothing), or to nothing when it failed or timed out (a late one is then given done(false)).
+   */
+  function prepared(next) {
+    let late = false;
+    const run = Promise.resolve().then(() => prepare?.(next, TIERS[next], flagsOf(next)));
+    run.then((done) => late && done?.(false), () => {});
+    return Promise.race([run, new Promise((_, fail) => setTimeout(fail, prepareTimeoutMs, new Error('timeout')))]).catch(
+      (err) => {
+        late = true;
+        console.warn('dicer: tier precompile failed', err);
+      },
+    );
+  }
+
+  async function raise() {
+    const from = tier;
+    const seen = changes;
     const prev = autoTier;
-    autoTier = TIER_ORDER[TIER_ORDER.indexOf(tier) + 1];
-    if (!apply()) {
+    const up = TIER_ORDER[TIER_ORDER.indexOf(from) + 1];
+    autoTier = up;
+    const next = compute();
+    autoTier = prev;
+    if (!canRaise() || next === from) {
+      raiseQueued = false;
+      return;
+    }
+    const done = await prepared(next);
+    const ok = seen === changes && canRaise();
+    if (ok && busy()) {
+      done?.(false);
+      whenQuiet(raise); // a roll started while compiling: try again once it is over
+      return;
+    }
+    raiseQueued = false;
+    autoTier = up;
+    if (!ok || !apply()) {
       autoTier = prev;
+      done?.(false);
       return;
     }
     emit('raise');
+    done?.(true);
     learn();
   }
 
@@ -115,6 +200,7 @@ export function createQualityController({
   function apply() {
     const next = compute();
     if (next === tier) return false;
+    changes++;
     tier = next;
     renderer.applyTier(TIERS[tier]);
     adaptive.reset(); // P2-R10: a new tier gets a fresh window and grace
@@ -142,6 +228,13 @@ export function createQualityController({
     if (drops.length > MAX_DROPS_LOGGED) drops.shift();
     emit('drop');
     notifyOnce();
+    if (!settleQueued && busy()) {
+      settleQueued = true;
+      whenQuiet(() => {
+        settleQueued = false;
+        emit('settle');
+      });
+    }
   }
 
   function notifyOnce() {
@@ -199,6 +292,19 @@ export function createQualityController({
     });
   }
 
+  /** The material flags `t` gives (flags() for the current tier, prepare() for a pending one). */
+  function flagsOf(t) {
+    const settings = {
+      interiors: getSetting('interiors'),
+      engraving: getSetting('engraving'),
+      glow: getSetting('glow'),
+      effects: getSetting('effects'),
+      insideMotion: getSetting('insideMotion'),
+    };
+    // a shader failure: low without the marched inside (the body tint), before safe plain dice
+    return flagsFor(shaderForcedLow ? { ...TIERS[t], interiorSteps: 0 } : TIERS[t], settings, { safe });
+  }
+
   apply(); // pre-probe tier, so early rolls use consistent flags and pixel ratio
   renderer.onFrameTime?.((ms, sample) => {
     if (!disposed) adaptive.frame(ms, sample); // sample: P2-R13 interval baseline / GPU time
@@ -239,15 +345,7 @@ export function createQualityController({
     },
     /** Material feature flags: client toggles combined with the tier (flagsFor), or SAFE. */
     flags() {
-      const settings = {
-        interiors: getSetting('interiors'),
-        engraving: getSetting('engraving'),
-        glow: getSetting('glow'),
-        effects: getSetting('effects'),
-        insideMotion: getSetting('insideMotion'),
-      };
-      // a shader failure: low without the marched inside (the body tint), before safe plain dice
-      return flagsFor(shaderForcedLow ? { ...TIERS[tier], interiorSteps: 0 } : TIERS[tier], settings, { safe });
+      return flagsOf(tier);
     },
     onChange(cb) {
       listeners.add(cb);

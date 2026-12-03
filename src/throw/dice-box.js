@@ -765,11 +765,12 @@ export class DiceBox {
    * Materials of the current look and flags for `types`, held until release() so an
    * invalidation during the async compile cannot dispose them. The geometry is the d20 of the
    * look's edge style: every die type shares one program per programKey, and the program does
-   * not depend on the geometry (all dice have the same attributes).
+   * not depend on the geometry (all dice have the same attributes). `flagsOverride`: build for
+   * those flags instead (a quality tier compiled before it is applied).
    */
-  acquireWarmup(types = WARMUP_TYPES, looks = null) {
+  acquireWarmup(types = WARMUP_TYPES, looks = null, flagsOverride = null) {
     const appearance = normalizeAppearance(this._getAppearance());
-    const flags = this.#flags();
+    const flags = flagsOverride ? { ...DEFAULT_FLAGS, ...flagsOverride } : this.#flags();
     // `looks` (other appearances, e.g. damage themes): one d6 material each, since every die
     // type of a look shares one program.
     const materials = looks

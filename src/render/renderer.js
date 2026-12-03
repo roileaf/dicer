@@ -35,6 +35,7 @@ export class DiceRenderer {
   #sceneApi;
   #envResolution = DEFAULT_ENV_RESOLUTION;
   #tierRatio = Infinity;
+  #ratio = null; // the pixel ratio last handed to three (setPixelRatio reallocates the buffers)
   #frameTime = [];
   #lastFrameAt = null;
   #onLost;
@@ -175,15 +176,40 @@ export class DiceRenderer {
     return Math.min(globalThis.devicePixelRatio || 1, this.#tierRatio, this.#cap);
   }
 
-  /** Applies a quality tier (see quality.js TIERS); pixelRatioCap stays the upper bound. */
+  /** Hands three the pixel ratio when it changed; true if it did. */
+  #setRatio() {
+    const ratio = this.#pixelRatio();
+    if (ratio === this.#ratio) return false;
+    this.#ratio = ratio;
+    this.#renderer.setPixelRatio(ratio);
+    return true;
+  }
+
+  /**
+   * Builds the environment at `resolution`, only while no dice are shown (or none exists yet):
+   * its size is part of every program's key, so dice on screen would all recompile on the next
+   * frame. A tier changed mid-roll takes its environment at the next roll or warm-up.
+   */
+  #syncEnvironment(resolution = this.#envResolution) {
+    if (this.#renderer.isWebGLRenderer && (this.#tick === null || !this.scene.environment)) {
+      this.#sceneApi.setEnvironment(this.#renderer, { resolution });
+    }
+  }
+
+  /**
+   * Applies a quality tier (see quality.js TIERS); pixelRatioCap stays the upper bound. Values
+   * that end up unchanged are left alone: high and ultra both clamp to the 1.5 cap, and a
+   * setPixelRatio reallocates every render buffer. The environment is rebuilt lazily.
+   */
   applyTier(tier) {
     this.#tierRatio = tier.pixelRatio;
     this.#envResolution = tier.envResolution;
-    if ('transmissionResolutionScale' in this.#renderer) {
+    let changed = this.#setRatio();
+    if ('transmissionResolutionScale' in this.#renderer && this.#renderer.transmissionResolutionScale !== tier.transmissionScale) {
       this.#renderer.transmissionResolutionScale = tier.transmissionScale;
+      changed = true;
     }
-    this.#renderer.setPixelRatio(this.#pixelRatio());
-    this.requestFrame();
+    if (changed) this.requestFrame();
   }
 
   /** cb(info) when a shader fails to compile or link; info = { gl, program, vertexShader, fragmentShader, log }. */
@@ -223,12 +249,12 @@ export class DiceRenderer {
    * passed as compileAsync's targetScene so lights and environment match what rolls use.
    * No loop starts. Rejects (CompileAbortedError) when the context is lost mid-compile or the
    * compile outlasts compileTimeoutMs (10 s), so the caller's cleanup always runs.
+   * `envResolution`: compile for that environment (a tier about to be applied) instead of the
+   * current tier's; either way the environment changes only while no dice are shown.
    */
-  async warmup(materials, geometry, keptFades = null) {
+  async warmup(materials, geometry, keptFades = null, { envResolution } = {}) {
     if (!this.#renderer.compileAsync) return;
-    if (this.#renderer.isWebGLRenderer) {
-      this.#sceneApi.setEnvironment(this.#renderer, { resolution: this.#envResolution });
-    }
+    this.#syncEnvironment(envResolution);
     // The DiceBox's kept fade clones stay alive (and so their programs); clones made here would
     // drop the fade programs again when disposed.
     const fades = keptFades ?? materials.map((m) => cloneForFade(m));
@@ -281,7 +307,7 @@ export class DiceRenderer {
     s.top = `${top}px`;
     s.width = `${width}px`;
     s.height = `${height}px`;
-    this.#renderer.setPixelRatio(this.#pixelRatio());
+    this.#setRatio();
     this.#renderer.setSize(width, height, false);
     this.requestFrame(); // setSize cleared the drawing buffer
   }
@@ -297,11 +323,11 @@ export class DiceRenderer {
       this.#restoreSoon();
       return;
     }
+    // Lazy GPU-only step, before the tick is set: dice already shown (held) keep their environment.
+    this.#syncEnvironment();
     this.#tick = tick;
     if (this.#handle !== null) return;
     this.#holding = false;
-    // Lazy GPU-only step; the fake renderer used in tests is not a real WebGLRenderer.
-    if (this.#renderer.isWebGLRenderer) this.#sceneApi.setEnvironment(this.#renderer, { resolution: this.#envResolution });
     this.#canvas.style.display = '';
     this.#handle = this.#raf((now) => this.#frame(now));
   }

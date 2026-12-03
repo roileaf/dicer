@@ -623,6 +623,52 @@ describe('hold', () => {
     expect(frames.length).toBe(1);
   });
 
+  test('high -> ultra under the 1.5 cap leaves the pixel ratio and transmission alone, and a held frame is not redrawn', () => {
+    globalThis.devicePixelRatio = 2;
+    const { r, fake, frames, step } = setup();
+    let scale = 1;
+    const set = vi.fn((v) => (scale = v));
+    Object.defineProperty(fake, 'transmissionResolutionScale', { get: () => scale, set });
+    r.applyTier(TIERS.high);
+    expect(fake.setPixelRatio).toHaveBeenCalledTimes(1);
+    r.startLoop(() => 'hold');
+    step();
+    r.applyTier(TIERS.ultra);
+    expect(fake.setPixelRatio).toHaveBeenCalledTimes(1);
+    expect(set).not.toHaveBeenCalled();
+    expect(frames.length).toBe(0);
+    r.setArea({ left: 0, top: 0, width: 10, height: 10 });
+    expect(fake.setPixelRatio).toHaveBeenCalledTimes(1); // the same ratio: setSize alone
+    r.applyTier(TIERS.medium);
+    expect(fake.setPixelRatio).toHaveBeenLastCalledWith(1.25);
+  });
+
+  test('the environment changes only while no dice are shown; warmup can compile for a pending tier', async () => {
+    const { r, fake, step } = setup();
+    fake.isWebGLRenderer = true;
+    fake.compileAsync = vi.fn(async () => {});
+    const sizes = [];
+    vi.spyOn(r.sceneApi, 'setEnvironment').mockImplementation((_, { resolution }) => {
+      sizes.push(resolution);
+      r.scene.environment = { resolution };
+    });
+    r.applyTier(TIERS.high);
+    r.startLoop(() => 'hold');
+    step();
+    expect(sizes).toEqual([256]);
+    r.applyTier(TIERS.ultra); // a tier change with dice shown: their programs stay as they are
+    await r.warmup([new THREE.MeshBasicMaterial()], new THREE.BoxGeometry());
+    r.startLoop(() => true); // resuming a hold
+    expect(sizes).toEqual([256]);
+    r.hide();
+    await r.warmup([new THREE.MeshBasicMaterial()], new THREE.BoxGeometry());
+    expect(sizes).toEqual([256, 512]);
+    await r.warmup([new THREE.MeshBasicMaterial()], new THREE.BoxGeometry(), null, { envResolution: 128 });
+    expect(sizes).toEqual([256, 512, 128]);
+    r.startLoop(() => false);
+    expect(sizes).toEqual([256, 512, 128, 512]);
+  });
+
   test('a resize, a tier change or a context restore while held redraws once', () => {
     const { r, fake, frames, step, container } = setup();
     r.startLoop(() => 'hold');
