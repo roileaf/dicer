@@ -1125,6 +1125,138 @@ describe('the browser actions', () => {
     });
   });
 
+  describe('thumbnails fill in (on-screen cards first)', () => {
+    const ids = BUILTIN_THEMES.slice(0, 6).map((t) => t.id);
+    // the selected theme ('default', BUILTIN_THEMES[0]) is the last card
+    const order = [...ids.slice(1), ids[0]];
+    let thumbs;
+    let observers;
+    let asks; // [{ id, resolve }] of each thumbnail() call, in order
+    class FakeObserver {
+      constructor(cb, opts) {
+        this.cb = cb;
+        this.opts = opts;
+        this.targets = [];
+        this.disconnect = vi.fn();
+        observers.push(this);
+      }
+      observe(t) {
+        this.targets.push(t);
+      }
+      show(...visible) {
+        this.cb(this.targets.map((target) => ({ target, isIntersecting: visible.includes(target.dataset.theme) })));
+      }
+    }
+    const gallery = (app) => {
+      const el = document.createElement('div');
+      el.innerHTML = `<div class="dicer-theme-grid">${order.map((id) => `<div class="dicer-theme-card" data-theme="${id}"><img class="dicer-thumb" data-theme="${id}" hidden></div>`).join('')}</div>`;
+      app.element = el;
+      return el;
+    };
+    const open = async () => {
+      const app = new mod.ThemeBrowser();
+      app.render = vi.fn(async () => {});
+      await app._prepareContext();
+      gallery(app);
+      app._onRender();
+      await vi.waitFor(() => expect(observers.length).toBeGreaterThan(0));
+      return app;
+    };
+    const asked = () => asks.map((a) => a.id);
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    beforeEach(async () => {
+      observers = [];
+      asks = [];
+      globalThis.IntersectionObserver = FakeObserver;
+      thumbs = {
+        thumbnail: vi.fn((theme) => new Promise((resolve) => asks.push({ id: theme.id, resolve: () => resolve(`blob:${theme.id}`) }))),
+        cached: vi.fn(() => null),
+        dispose: vi.fn(),
+        preview: vi.fn(() => null),
+      };
+      const { createThumbnailer } = await import('../../src/themes/thumbnailer.js');
+      createThumbnailer.mockReturnValue(thumbs);
+      globalThis.game.dice3d = { _themeContext: () => ({ atlas: {} }) };
+    });
+    afterEach(() => {
+      delete globalThis.IntersectionObserver;
+    });
+
+    it('watches the cards in the grid; the selected theme, then the cards on screen, then the rest', async () => {
+      const app = await open();
+      const io = observers[0];
+      expect(io.opts.root).toBe(app.element.querySelector('.dicer-theme-grid'));
+      expect(io.targets.map((c) => c.dataset.theme)).toEqual(order);
+      io.show(order[3], order[4]);
+      await vi.waitFor(() => expect(asks).toHaveLength(3));
+      expect(asked()).toEqual(['default', order[3], order[4]]);
+      while (asks.some((a) => !a.done)) {
+        for (const a of asks) if (!a.done) (a.done = true), a.resolve();
+        await flush();
+      }
+      expect(asked()).toEqual(['default', order[3], order[4], order[0], order[1], order[2]]);
+      const img = app.element.querySelector(`img[data-theme="${order[3]}"]`);
+      expect(img.src).toBe(`blob:${order[3]}`);
+      expect(img.hidden).toBe(false);
+      expect(io.disconnect).toHaveBeenCalled(); // all in: nothing more to watch
+    });
+
+    it('a card scrolled into view goes next', async () => {
+      await open();
+      const io = observers[0];
+      io.show(); // nothing on screen yet
+      await vi.waitFor(() => expect(asks).toHaveLength(3));
+      expect(asked()).toEqual(['default', order[0], order[1]]);
+      io.show(order[4]);
+      asks[0].resolve();
+      await vi.waitFor(() => expect(asks).toHaveLength(4));
+      expect(asks[3].id).toBe(order[4]);
+    });
+
+    it('a thumbnail made already shows at once and is not asked for (a reopened browser)', async () => {
+      thumbs.cached.mockImplementation((theme) => (theme.id === order[1] ? 'blob:kept' : null));
+      const app = new mod.ThemeBrowser();
+      await app._prepareContext();
+      gallery(app);
+      app._onRender();
+      expect(app.element.querySelector(`img[data-theme="${order[1]}"]`).src).toBe('blob:kept'); // same task
+      observers[0]?.show();
+      await vi.waitFor(() => expect(asks).toHaveLength(3));
+      expect(asked()).not.toContain(order[1]);
+    });
+
+    it('closing stops the asking and the watching; the thumbnailer is disposed', async () => {
+      const app = await open();
+      observers[0].show();
+      await vi.waitFor(() => expect(asks).toHaveLength(3));
+      await app.close();
+      expect(observers[0].disconnect).toHaveBeenCalled();
+      expect(thumbs.dispose).toHaveBeenCalledTimes(1);
+      for (const a of asks) a.resolve();
+      await flush();
+      await flush();
+      expect(asks).toHaveLength(3);
+    });
+
+    it('a save in the editor drops only the edited theme\'s thumbnail', async () => {
+      const { openAppearanceEditor } = await import('../../src/ui/appearance-editor.js');
+      openAppearanceEditor.mockClear();
+      thumbs.thumbnail.mockImplementation(async (theme) => (asks.push({ id: theme.id }), `blob:${theme.id}`));
+      const app = await open();
+      observers[0].show();
+      await vi.waitFor(() => expect(asks).toHaveLength(6));
+      await mod.ThemeBrowser.DEFAULT_OPTIONS.actions.create.call(app, {}, { dataset: {} });
+      openAppearanceEditor.mock.calls[0][0].onSave(order[2]);
+      expect(app.render).toHaveBeenCalled();
+      gallery(app);
+      app._onRender();
+      observers.at(-1).show();
+      await vi.waitFor(() => expect(asks).toHaveLength(7));
+      await flush();
+      expect(asks.slice(6).map((a) => a.id)).toEqual([order[2]]);
+    });
+  });
+
   it('themeAssignments, targetLabeller and pickSelected', async () => {
     const { themeAssignments } = await import('../../src/ui/theme-form.js');
     const map = themeAssignments({

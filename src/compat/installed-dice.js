@@ -425,8 +425,11 @@ const DSN_MATERIAL = { opaque: 'plastic', resin: 'glass', metal: 'metal', marble
  * A Dicer look as Dice So Nice's appearance (colorset colours, material, system settings) over
  * Dicer's own fields: add-on material and shader callbacks read `background`, `foreground`,
  * `outline`, `edge`, `material` and `systemSettings` from it. A Dice So Nice-shaped one is kept.
+ * `systemSettings` is what Dice So Nice hands a system: its registered settings for the die type
+ * (`system.getSettingsByDiceType`: their defaults under the user's values), under the look's own;
+ * without them an add-on reads none (irl-dice-packs' `animate`, `glow`, colours ...).
  */
-export function dsnAppearance(a) {
+export function dsnAppearance(a, system = null, type = 'global') {
   if (a && typeof a === 'object' && typeof a.background === 'string') return a;
   const look = a && typeof a === 'object' ? a : {};
   const body = look.body ?? {};
@@ -441,8 +444,18 @@ export function dsnAppearance(a) {
     material: DSN_MATERIAL[body.type] ?? 'plastic',
     texture: 'none',
     font: numbers.font ?? 'serif',
-    systemSettings: look.systemSettings ?? {},
+    systemSettings: { ...systemSettingsOf(system, type), ...look.systemSettings },
   };
+}
+
+/** A system's settings for a die type ({} for none, or when it cannot say). */
+function systemSettingsOf(system, type) {
+  try {
+    const own = system?.getSettingsByDiceType?.(typeof type === 'string' ? type : 'global') ?? system?.getDefaultSettings?.();
+    return own && typeof own === 'object' ? own : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -638,7 +651,7 @@ export function shimDsn(dice3d) {
       if (typeof pm === 'function' && !Object.hasOwn(system, 'processMaterial')) {
         system.processMaterial = function (type, mat, appearance, ...more) {
           const key = mat?.customProgramCacheKey;
-          const dsn = dsnAppearance(appearance);
+          const dsn = dsnAppearance(appearance, this, type);
           // what Dice So Nice hands the shader callbacks too (Dicer's own call has only the shader and material)
           if (mat?.userData) mat.userData.dsnCall = { type, appearance: dsn };
           const out = pm.call(this, type, mat, dsn, ...more);
@@ -668,7 +681,7 @@ export function shimDsn(dice3d) {
         system.beforeShaderCompile = function (shader, material, type, appearance, ...more) {
           const call = material?.userData?.dsnCall;
           if (typeof shader?.fragmentShader === 'string') shader.fragmentShader = baseColourFirst(shader.fragmentShader);
-          const out = bsc.call(this, shader, material, type ?? call?.type, appearance ?? call?.appearance ?? dsnAppearance(null), ...more);
+          const out = bsc.call(this, shader, material, type ?? call?.type, appearance ?? call?.appearance ?? dsnAppearance(null, this, type ?? call?.type), ...more);
           if (material?.mixer) animated.add(system.id ?? this?.id);
           return out;
         };

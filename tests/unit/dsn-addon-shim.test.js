@@ -260,6 +260,37 @@ test('dsnAppearance: a Dicer look reads as a Dice So Nice appearance (colours, m
   expect(dsnAppearance(undefined)).toMatchObject({ background: '#000000', foreground: '#ffffff', systemSettings: {} });
 });
 
+test('dsnAppearance: systemSettings are the system\'s registered settings for the die type, under the look\'s own', () => {
+  const look = { body: { type: 'resin', color: '#101010' } };
+  const system = { getSettingsByDiceType: vi.fn((type) => ({ animate: true, glow: type === 'd20' ? 0.9 : 0.7, accentColor: '#3fa9ff' })) };
+  expect(dsnAppearance(look, system, 'd20').systemSettings).toEqual({ animate: true, glow: 0.9, accentColor: '#3fa9ff' });
+  expect(system.getSettingsByDiceType).toHaveBeenLastCalledWith('d20');
+  expect(dsnAppearance(look, system).systemSettings.glow).toBe(0.7); // no type: the global values
+  expect(dsnAppearance({ ...look, systemSettings: { glow: 0 } }, system, 'd20').systemSettings).toEqual({ animate: true, glow: 0, accentColor: '#3fa9ff' });
+  // a system with only defaults, one that throws, one with none
+  expect(dsnAppearance(look, { getDefaultSettings: () => ({ speed: 1 }) }, 'd6').systemSettings).toEqual({ speed: 1 });
+  expect(dsnAppearance(look, { getSettingsByDiceType: () => { throw new Error('x'); } }, 'd6').systemSettings).toEqual({});
+  expect(dsnAppearance(look, {}, 'd6').systemSettings).toEqual({});
+});
+
+test('shimDsn: a system\'s processMaterial and shader callbacks see its registered settings', () => {
+  const { registry, dice3d } = dicerStandIn();
+  shimDsn(dice3d);
+  const system = new DsnSystem('irl-gm', 'GM');
+  system.getSettingsByDiceType = () => ({ animate: true, glow: 0.7 }); // addSettingBoolean / addSettingRange defaults
+  system.dice.set('d20', {});
+  const seen = {};
+  system.registerProcessMaterialCallback((_type, _m, appearance) => (seen.process = appearance.systemSettings));
+  system.registerBeforeShaderCompileCallback((_shader, _m, _type, appearance) => (seen.shader = appearance.systemSettings));
+  dice3d.addSystem(system);
+  const instance = registry.diceFactory.systems.get('irl-gm').instance;
+  const material = { userData: {}, customProgramCacheKey: () => 'dicer-k' };
+  instance.processMaterial('d20', material, { body: { type: 'opaque', color: '#3b0d19' } });
+  instance.beforeShaderCompile({ fragmentShader: '' }, material);
+  expect(seen.process).toEqual({ animate: true, glow: 0.7 });
+  expect(seen.shader).toEqual({ animate: true, glow: 0.7 });
+});
+
 test('baseColourFirst: Dicer\'s colour pass moves before map_fragment, where add-ons recolour the die; nothing else changes', () => {
   const fs = 'void main() {\n\tvec4 diffuseColor = vec4( diffuse, opacity );\n\t#include <map_fragment>\n\t#include <color_fragment>\nDICER_BODY;\nDICER_NUMBERS;\n\t#include <alphamap_fragment>\n}';
   const out = baseColourFirst(fs);
