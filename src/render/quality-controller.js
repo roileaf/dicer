@@ -6,7 +6,6 @@ import {
   AdaptiveQuality,
   flagsFor,
 } from './quality.js';
-import { runProbe } from './gpu-probe.js';
 
 /** The tier used for `auto` until the probe has answered (rolls never wait for it). */
 const PENDING_AUTO_TIER = 'medium';
@@ -35,7 +34,13 @@ function memoryStorage() {
  * @param {object} o
  * @param {object} o.renderer DiceRenderer (glRenderer, applyTier, onFrameTime, onShaderError)
  * @param {(key: string) => unknown} o.getSetting
- * @param {Function} [o.probe] runProbe(glRenderer, { atlas })
+ * Raise (reason 'raise'): with quality on auto, no adaptive ceiling and no shader failure,
+ * frames well under budget (AdaptiveQuality onRaise) lift auto one tier and remember() it; a
+ * drop remembers the lower tier, so a raise that did not hold is undone. A probe result's
+ * `tier` (the remembered one) lifts auto, never lowers it.
+ *
+ * @param {Function} [o.probe] runProbe(glRenderer, { atlas }); the lazy probe chunk by default
+ * @param {(tier: string) => void} [o.remember] rememberTier from the probe chunk by default
  * @param {object} [o.atlas] digit atlas for the probe's material
  * @param {(message: string) => void} [o.notify] shows the localized drop notice
  * @param {(key: string) => string} [o.localize]
@@ -45,7 +50,8 @@ function memoryStorage() {
 export function createQualityController({
   renderer,
   getSetting,
-  probe = runProbe,
+  probe = (r, o) => import('./gpu-probe.js').then((m) => m.runProbe(r, o)),
+  remember = (t) => import('./gpu-probe.js').then((m) => m.rememberTier(t), () => {}),
   atlas,
   notify = () => {},
   localize = (k) => globalThis.game?.i18n?.localize?.(k) ?? k,
@@ -79,7 +85,27 @@ export function createQualityController({
     return TIER_ORDER[Math.min(TIER_ORDER.indexOf(base), ceiling)];
   }
 
-  const adaptive = new AdaptiveQuality({ onDrop: () => onDrop() });
+  const adaptive = new AdaptiveQuality({ onDrop: () => onDrop(), onRaise: () => onRaise() });
+
+  function learn() {
+    try {
+      remember(tier);
+    } catch {
+      // best effort
+    }
+  }
+
+  function onRaise() {
+    if (disposed || adaptiveCeiling !== null || tier === 'ultra' || String(getSetting('quality') ?? 'auto') !== 'auto') return;
+    const prev = autoTier;
+    autoTier = TIER_ORDER[TIER_ORDER.indexOf(tier) + 1];
+    if (!apply()) {
+      autoTier = prev;
+      return;
+    }
+    emit('raise');
+    learn();
+  }
 
   /** Re-applies the tier if it changed; returns whether it did. */
   function apply() {
@@ -108,6 +134,7 @@ export function createQualityController({
     const from = tier;
     if (!apply()) return;
     drops.push({ at: Math.round(now()), from, to: tier, ...adaptive.lastDrop });
+    learn();
     if (drops.length > MAX_DROPS_LOGGED) drops.shift();
     emit('drop');
     notifyOnce();
@@ -184,7 +211,12 @@ export function createQualityController({
     if (disposed) return;
     const ms = result?.msPerFrame;
     autoTier =
-      Number.isFinite(ms) && ms > 0 ? tierFromProbe({ msPerFrame: ms }) : PENDING_AUTO_TIER;
+      TIER_ORDER[
+        Math.max(
+          TIER_ORDER.indexOf(Number.isFinite(ms) && ms > 0 ? tierFromProbe({ msPerFrame: ms }) : PENDING_AUTO_TIER),
+          TIER_ORDER.indexOf(result?.tier),
+        )
+      ];
     apply(); // the probe result is part of ready: main warms up after it, no onChange here
   })();
 

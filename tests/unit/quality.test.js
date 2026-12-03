@@ -433,3 +433,63 @@ describe('gpuPending frames', () => {
     expect(q.lastDrop).toMatchObject({ path: 'gpu', gpuSlow: true });
   });
 });
+
+describe('raise: frames well under budget ask for a tier higher', () => {
+  const GRACE = 10;
+  const BLOCK = 300;
+  const timed = (gpu) => ({ interval: 16.7, cpu: 1, gpu });
+
+  test('300 post-grace GPU frames with a p95 under 12 ms raise once', () => {
+    const onRaise = vi.fn();
+    const q = new AdaptiveQuality({ onRaise });
+    for (let i = 0; i < GRACE + BLOCK - 1; i++) q.frame(16.7, timed(8));
+    expect(onRaise).not.toHaveBeenCalled();
+    q.frame(16.7, timed(8));
+    expect(onRaise).toHaveBeenCalledTimes(1);
+  });
+
+  test('a few hitches (5%) still raise; more than 5% over 12 ms does not', () => {
+    const ok = vi.fn();
+    const q = new AdaptiveQuality({ onRaise: ok });
+    for (let i = 0; i < GRACE + BLOCK; i++) q.frame(16.7, timed(i % 20 === 0 ? 30 : 8));
+    expect(ok).toHaveBeenCalledTimes(1);
+    const no = vi.fn();
+    const r = new AdaptiveQuality({ onRaise: no });
+    for (let i = 0; i < GRACE + 3 * BLOCK; i++) r.frame(16.7, timed(i % 15 === 0 ? 30 : 8));
+    expect(no).not.toHaveBeenCalled();
+  });
+
+  test('the tester case: a steady 60 fps at high with a 17.5 ms p95 never raises', () => {
+    const onRaise = vi.fn();
+    const onDrop = vi.fn();
+    const q = new AdaptiveQuality({ onRaise, onDrop });
+    for (let i = 0; i < 2000; i++) q.frame(i % 10 === 0 ? 17.5 : 16.7, { interval: 16.7, cpu: 2 });
+    expect(onRaise).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  test('without a timer, a 120 Hz cadence (8.3 ms frames) raises; the CPU time counts on the GPU path', () => {
+    const fast = vi.fn();
+    const q = new AdaptiveQuality({ onRaise: fast });
+    for (let i = 0; i < GRACE + BLOCK; i++) q.frame(8.3, { interval: 8.3, cpu: 2 });
+    expect(fast).toHaveBeenCalledTimes(1);
+    const cpuBound = vi.fn();
+    const r = new AdaptiveQuality({ onRaise: cpuBound });
+    for (let i = 0; i < GRACE + BLOCK; i++) r.frame(16.7, { interval: 16.7, cpu: 14, gpu: 4 });
+    expect(cpuBound).not.toHaveBeenCalled();
+  });
+
+  test('pending frames are not counted, and reset() starts a fresh block', () => {
+    const onRaise = vi.fn();
+    const q = new AdaptiveQuality({ onRaise });
+    for (let i = 0; i < GRACE + BLOCK - 1; i++) {
+      q.frame(16.7, timed(8));
+      q.frame(16.7, { interval: 16.7, cpu: 1, gpuPending: true });
+    }
+    q.reset();
+    for (let i = 0; i < GRACE + BLOCK - 1; i++) q.frame(16.7, timed(8));
+    expect(onRaise).not.toHaveBeenCalled();
+    q.frame(16.7, timed(8));
+    expect(onRaise).toHaveBeenCalledTimes(1);
+  });
+});

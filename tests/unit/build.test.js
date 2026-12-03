@@ -175,6 +175,11 @@ describe('build', () => {
     expect(manualEntry).toBeTruthy();
     expect(readFileSync(manualEntry, 'utf8')).toContain('dicer-manual-style');
     expect(readFileSync('dist/dicer.js', 'utf8')).not.toContain('dicer-manual-style');
+    // the GPU quality probe (src/render/gpu-probe.js): loaded when the dice engine starts
+    const gpuProbe = lazy.find((p) => /^dist\/gpu-probe-[A-Za-z0-9_-]{8}\.js$/.test(p));
+    expect(gpuProbe).toBeTruthy();
+    expect(readFileSync(gpuProbe, 'utf8')).toContain('dicer.probe.v2');
+    expect(readFileSync('dist/dicer.js', 'utf8')).not.toContain('dicer.probe.v2');
     // lazy for real too: no world-start file names it
     for (const f of worldStartFiles().filter((p) => p.endsWith('.js')))
       expect(readFileSync(f, 'utf8')).not.toContain(elementOf.slice('dist/'.length));
@@ -286,6 +291,7 @@ describe('build', () => {
         recorder,
         initiativeBatch,
         manualEntry,
+        gpuProbe,
         'dist/draco/draco_decoder.wasm',
         'dist/draco/draco_wasm_wrapper.js',
       ].sort(),

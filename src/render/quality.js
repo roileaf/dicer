@@ -107,6 +107,10 @@ const GPU_WINDOW = 60;
 const GPU_P95_INDEX = Math.ceil(0.95 * GPU_WINDOW) - 1;
 const CPU_MEDIAN_INDEX = (GPU_WINDOW >> 1) - 1;
 const kth = (a, k) => Array.from(a).sort((x, y) => x - y)[k];
+/** Raise: a block of post-grace frames (a few rolls) whose p95 is under RAISE_MS asks for a tier up. */
+const RAISE_FRAMES = 300;
+const RAISE_MS = 12;
+const RAISE_OVER = Math.floor(0.05 * RAISE_FRAMES);
 
 /**
  * Drops a tier (session only) when frame time stays over budget. Call frame(ms, sample) once
@@ -126,6 +130,11 @@ const kth = (a, k) => Array.from(a).sort((x, y) => x - y)[k];
  * median, not its p95 (P9-R1): CPU spikes (a roll spawning its dice, a garbage collection, a
  * host hook) are one-off frames a lower tier would not remove, and counting them in the p95
  * dropped an RTX 5070 Ti to low during the 500-roll soak. Only a sustained CPU cost drops.
+ *
+ * Raise: the other way. Over a block of 300 post-grace frames, a frame counts as heavy at 12 ms
+ * or more (max(cpu, gpu) with a GPU time, else ms); at most 5% heavy frames (a p95 under
+ * 12 ms) calls onRaise and starts a fresh grace and block. At a 60 Hz cadence with no GPU timer
+ * the interval keeps every frame at 16.7 ms, so only a timer or a faster display can raise.
  */
 export class AdaptiveQuality {
   #budget;
@@ -150,12 +159,16 @@ export class AdaptiveQuality {
   #gpuOver = 0;
   #cpuOver = 0;
   #lastDrop = null;
+  #onRaise;
+  #block = 0;
+  #heavy = 0;
 
-  constructor({ budgetMs = 20, window = 30, gpuBudgetMs = GPU_BUDGET_MS, onDrop } = {}) {
+  constructor({ budgetMs = 20, window = 30, gpuBudgetMs = GPU_BUDGET_MS, onDrop, onRaise } = {}) {
     this.#budget = budgetMs;
     this.#gpuBudget = gpuBudgetMs;
     this.#window = window;
     this.#onDrop = onDrop;
+    this.#onRaise = onRaise;
   }
 
   get dropped() {
@@ -188,6 +201,16 @@ export class AdaptiveQuality {
     if (this.#grace > 0) {
       this.#grace--; // P2-R10: ignore the frames right after construction, reset() or a tier change
       return;
+    }
+    this.#heavy += (timed ? Math.max(gpu, Number.isFinite(cpu) ? cpu : 0) : ms) >= RAISE_MS;
+    if (++this.#block >= RAISE_FRAMES) {
+      const light = this.#heavy <= RAISE_OVER;
+      this.#block = this.#heavy = 0;
+      if (light) {
+        this.reset();
+        this.#onRaise?.();
+        return;
+      }
     }
     if (timed) {
       this.#gpuFrame(gpu, Number.isFinite(cpu) ? cpu : 0);
@@ -247,6 +270,7 @@ export class AdaptiveQuality {
     this.#streak = 0;
     this.#frozen = null;
     this.#clearWindow();
+    this.#block = this.#heavy = 0;
     this.#grace = GRACE_FRAMES;
     this.#onDrop?.(this.#dropped);
   }
@@ -258,6 +282,7 @@ export class AdaptiveQuality {
     this.#frozen = null;
     this.#dropped = 0;
     this.#clearWindow();
+    this.#block = this.#heavy = 0;
     this.#grace = GRACE_FRAMES;
   }
 }

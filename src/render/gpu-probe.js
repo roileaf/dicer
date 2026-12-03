@@ -7,37 +7,65 @@ import { TIERS } from './quality.js';
 import { compileGuarded, COMPILE_TIMEOUT_MS } from './compile-guard.js';
 import { gpuName } from './gpu-name.js';
 
-const CACHE_KEY = 'dicer.probe.v1';
+const CACHE_KEY = 'dicer.probe.v2';
+const OLD_CACHE_KEY = 'dicer.probe.v1';
 const SIZE = 512;
 const FALLBACK = Object.freeze({ msPerFrame: 16, gpu: 'unknown' });
 const TIMER_WAIT_MS = 1500;
+const WARMUP_FRAMES = 10;
+/** Runs kept per key: the probe measures again on later loads until it has this many. */
+const SAMPLES = 3;
+/** A GPU timer reading over this multiple of the wall clock is not trusted (ANGLE on Metal). */
+const TIMER_TRUST = 1.5;
+const IDLE_TIMEOUT_MS = 10000;
 
-function readCache(gpu) {
+const median = (a) => {
+  const s = [...a].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+function readEntry() {
   try {
-    const all = JSON.parse(globalThis.localStorage?.getItem(CACHE_KEY) ?? 'null');
-    const hit = all?.[gpu];
-    return typeof hit?.msPerFrame === 'number' ? hit.msPerFrame : null;
+    const e = JSON.parse(globalThis.localStorage?.getItem(CACHE_KEY) ?? 'null');
+    return e && typeof e.key === 'string' && Array.isArray(e.samples) ? e : null;
   } catch {
     return null;
   }
 }
 
-function writeCache(gpu, msPerFrame) {
+function writeEntry(entry) {
   try {
-    let all = {};
-    try {
-      all = JSON.parse(globalThis.localStorage.getItem(CACHE_KEY) ?? '{}') ?? {};
-    } catch {
-      all = {};
-    }
-    all[gpu] = { msPerFrame };
-    globalThis.localStorage.setItem(CACHE_KEY, JSON.stringify(all));
+    globalThis.localStorage.setItem(CACHE_KEY, JSON.stringify(entry));
   } catch {
     // storage unavailable: the probe just runs again next time
   }
 }
 
-/** Mean GPU ms per frame from EXT_disjoint_timer_query_webgl2, or null if unusable. */
+/**
+ * Remembers the tier the quality controller settled on from real rolls (a raise, or the drop
+ * after one), against the current probe entry: the next probe result carries it as `tier`.
+ * A new GPU, browser or Dicer version starts a new entry and forgets it.
+ * @param {string} tier
+ */
+export function rememberTier(tier) {
+  const entry = readEntry();
+  if (entry) writeEntry({ ...entry, tier });
+}
+
+function resultOf(entry, gpu) {
+  const res = { msPerFrame: median(entry.samples), gpu };
+  if (typeof entry.tier === 'string') res.tier = entry.tier;
+  return res;
+}
+
+/** Resolves at the page's next idle period (null when the browser has no requestIdleCallback). */
+function whenIdle() {
+  const ric = globalThis.requestIdleCallback;
+  return typeof ric === 'function' ? new Promise((r) => ric(() => r(), { timeout: IDLE_TIMEOUT_MS })) : null;
+}
+
+/** Per-frame GPU ms from EXT_disjoint_timer_query_webgl2, or null if unusable (disjoint, late). */
 async function collectTimers(gl, ext, queries) {
   const deadline = performance.now() + TIMER_WAIT_MS;
   const times = [];
@@ -49,7 +77,7 @@ async function collectTimers(gl, ext, queries) {
     if (gl.getParameter(ext.GPU_DISJOINT_EXT)) return null;
     times.push(Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) / 1e6);
   }
-  return times.length ? times.reduce((a, b) => a + b, 0) / times.length : null;
+  return times.length ? times : null;
 }
 
 /**
@@ -58,15 +86,29 @@ async function collectTimers(gl, ext, queries) {
  * Never throws; on any error resolves to { msPerFrame: 16, gpu: 'unknown' } (medium), and
  * that fallback is never cached. A context lost during the compile, or a compile longer than
  * compileTimeoutMs, is such an error (compileGuarded).
- * The result is cached in localStorage under dicer.probe.v1, keyed by the GPU string.
+ *
+ * A measurement waits for an idle period (not the world load), compiles, renders ten warm-up
+ * frames (ANGLE on Metal builds pipeline state on the first draws), then times each frame: the
+ * wall clock around a render and a 1-pixel readback, and the GPU timer where there is one. The
+ * figure is a median, so one stall does not move it; the GPU timer's median is used unless it
+ * reads over 1.5x the wall clock's (it read high on an M1 Max that rolls at 60 fps on high).
+ *
+ * localStorage dicer.probe.v2 holds one entry, keyed by the GPU string, the user agent and the
+ * Dicer version: up to three runs (later loads measure again until there are three) whose
+ * median is the result, and the tier rememberTier() learned from real rolls (`tier`).
  *
  * @param {THREE.WebGLRenderer} renderer
- * @param {{frames?: number, atlas: object, compileTimeoutMs?: number}} opts atlas from
- *   loadDigitAtlas()
+ * @param {{frames?: number, atlas: object, compileTimeoutMs?: number, version?: string}} opts
+ *   atlas from loadDigitAtlas(); version defaults to the installed Dicer's
  */
 export async function runProbe(
   renderer,
-  { frames = 20, atlas, compileTimeoutMs = COMPILE_TIMEOUT_MS } = {},
+  {
+    frames = 20,
+    atlas,
+    compileTimeoutMs = COMPILE_TIMEOUT_MS,
+    version = globalThis.game?.modules?.get?.('dicer')?.version ?? '',
+  } = {},
 ) {
   let target = null;
   let material = null;
@@ -80,8 +122,17 @@ export async function runProbe(
     prevTarget = renderer.getRenderTarget?.() ?? null;
     gl = renderer.getContext();
     const gpu = gpuName(gl) || 'unknown';
-    const cached = readCache(gpu);
-    if (cached !== null) return { msPerFrame: cached, gpu };
+    try {
+      globalThis.localStorage?.removeItem(OLD_CACHE_KEY);
+    } catch {
+      // storage unavailable
+    }
+    const key = `${gpu}|${globalThis.navigator?.userAgent ?? ''}|${version}`;
+    const stored = readEntry();
+    const entry = stored?.key === key ? stored : { key, samples: [] };
+    if (entry.samples.length >= SAMPLES) return resultOf(entry, gpu);
+    const idle = whenIdle();
+    if (idle) await idle;
 
     const shape = getShape('d20');
     const labels = shape.values.map((v) => labelFor('d20', v));
@@ -122,15 +173,15 @@ export async function runProbe(
     }
 
     ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-    let t0;
-    let t1;
+    const wall = [];
+    const pixel = new Uint8Array(4);
     renderer.setRenderTarget(target);
     try {
-      renderer.render(scene, camera); // warm-up frame (program link, uploads)
+      for (let i = 0; i < WARMUP_FRAMES; i++) renderer.render(scene, camera);
       gl.finish();
       if (ext) gl.getParameter(ext.GPU_DISJOINT_EXT); // reading clears a stale disjoint flag
-      t0 = performance.now();
       for (let i = 0; i < frames; i++) {
+        const t0 = performance.now();
         if (ext) {
           openQuery = gl.createQuery();
           gl.beginQuery(ext.TIME_ELAPSED_EXT, openQuery);
@@ -141,26 +192,28 @@ export async function runProbe(
           queries.push(openQuery);
           openQuery = null;
         }
+        // finish() can return early on some drivers; a synchronous readback really waits.
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        wall.push(performance.now() - t0);
       }
-      gl.finish();
-      // finish() can return early on some drivers; a synchronous readback really waits.
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-      t1 = performance.now();
     } finally {
       renderer.setRenderTarget(prevTarget);
     }
-    let msPerFrame = (t1 - t0) / frames;
+    const wallMs = median(wall);
+    let msPerFrame = wallMs;
     if (ext) {
       try {
         const timed = await collectTimers(gl, ext, queries);
-        if (timed !== null && Number.isFinite(timed) && timed > 0) msPerFrame = timed;
+        const gpuMs = timed && median(timed);
+        if (Number.isFinite(gpuMs) && gpuMs > 0 && gpuMs <= TIMER_TRUST * wallMs) msPerFrame = gpuMs;
       } catch {
         // keep the wall-clock figure
       }
     }
     if (!Number.isFinite(msPerFrame) || msPerFrame <= 0) return { ...FALLBACK, gpu };
-    writeCache(gpu, msPerFrame);
-    return { msPerFrame, gpu };
+    entry.samples = [...entry.samples, msPerFrame].slice(-SAMPLES);
+    writeEntry(entry);
+    return resultOf(entry, gpu);
   } catch {
     return { ...FALLBACK };
   } finally {
