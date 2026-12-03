@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { runProbe } from '../../src/render/gpu-probe.js';
+import { runProbe, rememberTier } from '../../src/render/gpu-probe.js';
 import { parseAtlas } from '../../src/render/sdf-atlas.js';
 
 const atlas = {
@@ -58,7 +58,7 @@ test('a renderer whose getContext throws resolves to the medium fallback', async
   });
 });
 
-test('wall-clock fallback reads pixels back before taking the end timestamp', async () => {
+test('wall-clock fallback reads pixels back inside every timed frame, before its end stamp', async () => {
   const gl = fakeGl();
   const order = [];
   vi.spyOn(performance, 'now').mockImplementation(() => {
@@ -68,17 +68,14 @@ test('wall-clock fallback reads pixels back before taking the end timestamp', as
   gl.readPixels = () => order.push('readPixels');
   const res = await runProbe(fakeRenderer(gl), { frames: 2, atlas });
   expect(res.gpu).toBe('unknown');
-  const i = order.indexOf('readPixels');
-  expect(i).toBeGreaterThan(-1);
-  expect(order.slice(0, i).filter((x) => x === 'now').length).toBe(1); // start stamp only
-  expect(order.slice(i).includes('now')).toBe(true); // end stamp after the readback
+  const timed = order.slice(order.indexOf('now'));
+  expect(timed).toEqual(['now', 'readPixels', 'now', 'now', 'readPixels', 'now']);
 });
 
 test('an open timer query is deleted when render throws', async () => {
   const gl = fakeGl({ timer: true });
-  let n = 0;
   const renderer = fakeRenderer(gl, () => {
-    if (++n === 2) throw new Error('boom'); // first frame of the timed loop
+    if (gl.calls.at(-1) === 'begin') throw new Error('boom'); // first frame of the timed loop
   });
   const res = await runProbe(renderer, { frames: 3, atlas });
   expect(res).toEqual({ msPerFrame: 16, gpu: 'unknown' });
@@ -128,7 +125,7 @@ describe('render target binding and compile exits', () => {
     expect(r.current).toBe(r.prev);
     release();
     const res = await pending;
-    expect(res.msPerFrame).toBeCloseTo(1);
+    expect(res.msPerFrame).toBeGreaterThan(0);
     expect(r.bound.filter(([k]) => k === 'render').every(([, t]) => t !== r.prev)).toBe(true);
     expect(r.current).toBe(r.prev);
     expect(polls).toBeGreaterThan(2);
@@ -160,5 +157,149 @@ describe('render target binding and compile exits', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('measurement: warm-up, medians and the timer cross-check', () => {
+  /** gpuMs(i) / wallMs(i): the i-th rendered frame's GPU and wall time (warm-up frames included). */
+  function rig({ timer = false, gpuMs = () => 1, wallMs = () => 1, disjoint = false } = {}) {
+    let clock = 0;
+    let renders = 0;
+    let queries = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const gl = fakeGl({ timer });
+    gl.createQuery = () => ({ frame: renders, n: queries++ });
+    gl.getQueryParameter = (q, p) => (p === 3 ? true : gpuMs(q.frame) * 1e6);
+    gl.getParameter = (p) => disjoint && p === 11 && queries > 0;
+    const renderer = fakeRenderer(gl, () => {
+      gl.calls.push('render');
+      clock += wallMs(renders);
+      renders++;
+    });
+    return { gl, renderer, renders: () => renders };
+  }
+
+  test('ten warm-up frames render after the compile, before the first timed frame', async () => {
+    const { gl, renderer } = rig({ timer: true });
+    await runProbe(renderer, { frames: 4, atlas });
+    const before = gl.calls.slice(0, gl.calls.indexOf('begin'));
+    expect(before.filter((c) => c === 'render').length).toBe(10);
+    expect(gl.calls.filter((c) => c === 'begin').length).toBe(4);
+  });
+
+  test('the GPU figure is the median of the timed frames: one outlier does not move it', async () => {
+    const { renderer } = rig({ timer: true, gpuMs: (i) => (i === 14 ? 40 : 3), wallMs: () => 4 });
+    const res = await runProbe(renderer, { frames: 5, atlas });
+    expect(res.msPerFrame).toBe(3);
+  });
+
+  test('the wall-clock figure is the median too', async () => {
+    const { renderer } = rig({ wallMs: (i) => (i === 11 ? 267 : 5) });
+    const res = await runProbe(renderer, { frames: 5, atlas });
+    expect(res.msPerFrame).toBe(5);
+  });
+
+  test('a GPU timer reading over 1.5x the wall clock is not trusted: the wall clock wins', async () => {
+    const { renderer } = rig({ timer: true, gpuMs: () => 20, wallMs: () => 6 });
+    expect((await runProbe(renderer, { frames: 5, atlas })).msPerFrame).toBe(6);
+  });
+
+  test('a GPU timer at or under the wall clock is kept', async () => {
+    const { renderer } = rig({ timer: true, gpuMs: () => 5, wallMs: () => 6 });
+    expect((await runProbe(renderer, { frames: 5, atlas })).msPerFrame).toBe(5);
+  });
+
+  test('a disjoint timer falls back to the wall clock', async () => {
+    const { renderer } = rig({ timer: true, gpuMs: () => 2, wallMs: () => 7, disjoint: true });
+    expect((await runProbe(renderer, { frames: 5, atlas })).msPerFrame).toBe(7);
+  });
+});
+
+describe('cache: keyed by GPU, browser and Dicer version; the median of three runs', () => {
+  const KEY = 'dicer.probe.v2';
+  function run(wall, version = '1.6.0') {
+    let clock = 0;
+    let renders = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const gl = fakeGl();
+    const renderer = fakeRenderer(gl, () => {
+      clock += wall;
+      renders++;
+    });
+    return runProbe(renderer, { frames: 3, atlas, version }).then((res) => ({ res, renders }));
+  }
+
+  test('each run adds a sample until three; then the median is returned with no rendering', async () => {
+    expect((await run(4)).res.msPerFrame).toBe(4);
+    expect((await run(10)).res.msPerFrame).toBe(7);
+    expect((await run(6)).res.msPerFrame).toBe(6);
+    const cached = await run(50);
+    expect(cached.renders).toBe(0);
+    expect(cached.res.msPerFrame).toBe(6);
+    const stored = JSON.parse(localStorage.getItem(KEY));
+    expect(stored.samples).toEqual([4, 10, 6]);
+    expect(stored.key).toContain('unknown');
+    expect(stored.key).toContain(navigator.userAgent);
+    expect(stored.key).toContain('1.6.0');
+  });
+
+  test('a new Dicer version measures again from scratch', async () => {
+    await run(4);
+    await run(4);
+    await run(4);
+    const fresh = await run(9, '1.6.1');
+    expect(fresh.renders).toBeGreaterThan(0);
+    expect(fresh.res.msPerFrame).toBe(9);
+    expect(JSON.parse(localStorage.getItem(KEY)).samples).toEqual([9]);
+  });
+
+  test('the old dicer.probe.v1 reading is dropped, never read', async () => {
+    localStorage.setItem('dicer.probe.v1', JSON.stringify({ unknown: { msPerFrame: 21 } }));
+    expect((await run(5)).res.msPerFrame).toBe(5);
+    expect(localStorage.getItem('dicer.probe.v1')).toBeNull();
+  });
+
+  test('rememberTier() stores a learned tier the next probe result carries, kept as samples are added', async () => {
+    rememberTier('high'); // nothing measured yet: nothing to attach it to
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect((await run(20)).res.tier).toBeUndefined();
+    rememberTier('high');
+    expect((await run(20)).res.tier).toBe('high');
+    expect((await run(20)).res.tier).toBe('high');
+    expect((await run(20)).res).toEqual({ msPerFrame: 20, gpu: 'unknown', tier: 'high' });
+  });
+
+  test('a new Dicer version forgets the learned tier', async () => {
+    await run(20);
+    rememberTier('ultra');
+    expect((await run(20, '1.6.1')).res.tier).toBeUndefined();
+  });
+});
+
+describe('idle start', () => {
+  afterEach(() => delete globalThis.requestIdleCallback);
+
+  test('a cache miss waits for an idle period before compiling', async () => {
+    let fire;
+    globalThis.requestIdleCallback = vi.fn((cb) => (fire = cb));
+    const gl = fakeGl();
+    const r = fakeRenderer(gl);
+    r.compileAsync = vi.fn(async () => {});
+    const pending = runProbe(r, { frames: 2, atlas });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(globalThis.requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: expect.any(Number) });
+    expect(r.compileAsync).not.toHaveBeenCalled();
+    fire();
+    await pending;
+    expect(r.compileAsync).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cache hit answers at once, with no idle wait', async () => {
+    localStorage.setItem('dicer.probe.v2', JSON.stringify({ key: `unknown|${navigator.userAgent}|`, samples: [3, 3, 3] }));
+    globalThis.requestIdleCallback = vi.fn();
+    const res = await runProbe(fakeRenderer(fakeGl()), { frames: 2, atlas, version: '' });
+    expect(res.msPerFrame).toBe(3);
+    expect(globalThis.requestIdleCallback).not.toHaveBeenCalled();
   });
 });

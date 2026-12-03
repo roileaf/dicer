@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.10 (unreleased)
+
+- **Fixed: Auto quality put fast GPUs on Low.** On an Apple M1 Max, Dicer's quick speed test picked **Low**, yet rolls on **High** ran at a steady 60 fps. The test now waits until the page is idle rather than running while the world loads. It also lets the GPU warm up first and ignores a stray slow frame. It no longer trusts a GPU timer that reads far slower than the real time. Its result is kept per GPU, browser version and Dicer version, so updating either one tests again. It runs on the next three loads and keeps the middle result. Results from older versions are discarded, so everyone is tested once more.
+- **Auto quality now moves up as well as down.** Dicer already dropped a level when rolls stuttered. Now, with **Quality** on **Auto**, a few seconds of rolling with plenty of time to spare in each frame raises it one level. It remembers that for next time. If the higher level then stutters, Dicer drops back and remembers that instead. A level you choose yourself, and the GM's quality limit, are never raised past. Thanks to the tester who sent the detailed M1 Max report.
+
 ## 1.5.9
 
 - **Fixed: the SF2e playtest pack's dice now load.** The pack adds its dice only after loading a few more files, and Dicer looked for them too early, so ticking the pack as dice-only in Dicer's add-on list still loaded no dice. Dicer now waits for those files first. The pack's hologram effect works too. The animated glow on its dice does not show under Dicer yet. Thanks to silentbrad.

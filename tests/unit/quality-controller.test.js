@@ -39,6 +39,7 @@ function setup({ ms = 2, settings = {}, ...opts } = {}) {
   const notify = vi.fn();
   const localize = vi.fn((k) => `L:${k}`);
   const atlas = { id: 'atlas' };
+  const remember = vi.fn();
   const qc = createQualityController({
     renderer,
     getSetting: (k) => values[k],
@@ -46,9 +47,10 @@ function setup({ ms = 2, settings = {}, ...opts } = {}) {
     notify,
     localize,
     atlas,
+    remember,
     ...opts,
   });
-  return { qc, renderer, probe, notify, localize, values, atlas };
+  return { qc, renderer, probe, notify, localize, values, atlas, remember };
 }
 
 const lastTier = (renderer) => renderer.applyTier.mock.calls.at(-1)[0];
@@ -464,4 +466,87 @@ test('dispose() stops reacting to frames and shader errors', async () => {
   renderer.shaderError();
   expect(qc.tier).toBe('ultra');
   warn.mockRestore();
+});
+
+describe('raise: rolls well under budget try one tier higher and remember it', () => {
+  /** 10 grace + a 300-frame block under 12 ms. */
+  const RAISE_FRAMES = 310;
+  const fast = { interval: 16.7, cpu: 1, gpu: 6 };
+
+  test('auto at medium, a block of fast frames: high, onChange, remembered', async () => {
+    const { qc, renderer, remember } = setup({ ms: 10 });
+    await qc.ready;
+    const seen = [];
+    qc.onChange((e) => seen.push(e));
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    expect(qc.tier).toBe('high');
+    expect(lastTier(renderer)).toBe(TIERS.high);
+    expect(seen).toEqual([expect.objectContaining({ tier: 'high', reason: 'raise' })]);
+    expect(remember).toHaveBeenCalledWith('high');
+  });
+
+  test('the probe said low, frames are fast: one tier per block, up to ultra and no further', async () => {
+    const { qc, renderer } = setup({ ms: 22 });
+    await qc.ready;
+    expect(qc.tier).toBe('low');
+    for (const t of ['medium', 'high', 'ultra', 'ultra']) {
+      renderer.frames(RAISE_FRAMES, 16.7, fast);
+      expect(qc.tier).toBe(t);
+    }
+  });
+
+  test('the tester case: high at a steady 60 fps (p95 17.5 ms) stays high', async () => {
+    const { qc, renderer, remember } = setup({ ms: 5 });
+    await qc.ready;
+    renderer.frames(1000, 17.5, { interval: 17.5, cpu: 2 });
+    expect(qc.tier).toBe('high');
+    expect(remember).not.toHaveBeenCalled();
+  });
+
+  test('an explicit quality pick is never raised', async () => {
+    const { qc, renderer, remember } = setup({ settings: { quality: 'medium' } });
+    await qc.ready;
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    expect(qc.tier).toBe('medium');
+    expect(remember).not.toHaveBeenCalled();
+  });
+
+  test('the world cap holds, and nothing is remembered above it', async () => {
+    const { qc, renderer, remember } = setup({ ms: 5, settings: { qualityCap: 'high' } });
+    await qc.ready;
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    expect(qc.tier).toBe('high');
+    expect(remember).not.toHaveBeenCalled();
+  });
+
+  test('after an adaptive drop the session does not raise again, and the drop is remembered', async () => {
+    const { qc, renderer, remember } = setup({ ms: 5 });
+    await qc.ready;
+    renderer.frames(GPU_DROP_FRAMES, 20, { interval: 16.7, cpu: 2, gpu: 20 });
+    expect(qc.tier).toBe('medium');
+    expect(remember).toHaveBeenLastCalledWith('medium');
+    renderer.frames(RAISE_FRAMES * 2, 16.7, fast);
+    expect(qc.tier).toBe('medium');
+  });
+
+  test('a remembered tier from the probe lifts auto above the measured one, never below', async () => {
+    const up = setup({ probe: vi.fn(async () => ({ msPerFrame: 22, gpu: 'm1', tier: 'high' })) });
+    await up.qc.ready;
+    expect(up.qc.tier).toBe('high');
+    const down = setup({ probe: vi.fn(async () => ({ msPerFrame: 5, gpu: 'm1', tier: 'low' })) });
+    await down.qc.ready;
+    expect(down.qc.tier).toBe('high');
+  });
+
+  test('a remember that throws is ignored', async () => {
+    const { qc, renderer } = setup({
+      ms: 10,
+      remember: () => {
+        throw new Error('no storage');
+      },
+    });
+    await qc.ready;
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    expect(qc.tier).toBe('high');
+  });
 });
