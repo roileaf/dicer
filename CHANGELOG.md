@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.12
+
+- **Fewer freezes on the first roll.** Dicer already prepared the dice in the background after the world loads, but not your own module dice set (such as one from IRL Dice Packs): its own shaders, face images and model were built at the moment of your first roll, freezing it for up to a second. They are now prepared in advance, for every player's set.
+- **Throw from the appearance editor or the theme browser no longer freezes.** The editor prepares your edited look on the table shortly after you stop editing, and the theme browser prepares the entry you have open. Throw waits up to a second and a half for its dice to be ready, rather than freezing while it builds them.
+- **Auto quality no longer changes level in the middle of a roll.** A raise now waits until no dice are showing, and the new level is prepared before it is switched in.
+- **The editor preview moves.** Living insides such as smoke in resin now animate in the appearance editor and the theme browser, and module dice sets play their own effects there, as on the table. With reduced motion on, the preview stays still.
+- **Theme browser thumbnails appear much faster.** The cards you can see fill in first, the rest follow, and thumbnails are kept between visits, so reopening the browser is instant. Editing a theme redraws only that theme. Updating Dicer or any module redraws them all once.
+- **Turning pets on no longer freezes the next roll.** That roll waits briefly for the pets to finish loading.
+
 ## 1.5.11
 
 - **Fixed: Auto quality never ran its speed test in 1.5.10.** The test failed at once in Foundry, so every computer stayed on **Medium**, whatever its GPU, and a level Auto learned from rolls was forgotten on the next load. The test now runs, a level learned from rolls is kept even before the test has finished, and a failed test leaves a warning in the console.
