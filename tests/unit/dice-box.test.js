@@ -1045,6 +1045,21 @@ describe('per-roll appearance, flags and refcounted materials', () => {
     warm.release();
   });
 
+  test('acquireWarmup(_, _, flagsOverride) builds for a pending tier: the roll after it applies uses them', () => {
+    const flags = { interiors: true, engraving: true, glow: true, interiorSteps: 32 };
+    const { renderer, box } = setup({ appearance: undefined, getAppearance: () => ({}), getFlags: () => flags });
+    const now = box.acquireWarmup(['d6']);
+    const next = box.acquireWarmup(['d6'], null, { ...flags, interiorSteps: 48 });
+    expect(next.materials[0]).not.toBe(now.materials[0]);
+    expect(next.materials[0].userData.programKey).toContain(':48');
+    flags.interiorSteps = 48;
+    box.roll([{ type: 'd6', value: 1 }]);
+    expect(meshOf(renderer).material).toBe(next.materials[0]);
+    box.clear();
+    now.release();
+    next.release();
+  });
+
   test('warm-up materials are the ones the next roll uses', () => {
     const { renderer, box } = setup({ appearance: ruby });
     const warm = box.acquireWarmup(['d6']);

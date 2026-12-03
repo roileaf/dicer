@@ -25,7 +25,7 @@ function fakeRenderer() {
   return r;
 }
 
-function setup({ ms = 2, settings = {}, ...opts } = {}) {
+function setupBase({ ms = 2, settings = {}, ...opts } = {}) {
   const values = {
     quality: 'auto',
     qualityCap: 'ultra',
@@ -53,6 +53,7 @@ function setup({ ms = 2, settings = {}, ...opts } = {}) {
   return { qc, renderer, probe, notify, localize, values, atlas, remember };
 }
 
+const setup = setupBase;
 const lastTier = (renderer) => renderer.applyTier.mock.calls.at(-1)[0];
 /** Enough frames over budget to trigger one drop: 10 grace + a 30-frame streak. */
 const DROP_FRAMES = 45;
@@ -478,17 +479,46 @@ test('dispose() stops reacting to frames and shader errors', async () => {
   warn.mockRestore();
 });
 
+/** An idle() seam that queues; flush() runs the queue (and what it queues) and lets awaits settle. */
+function idleQueue() {
+  const q = [];
+  return {
+    idle: (cb) => q.push(cb),
+    get size() {
+      return q.length;
+    },
+    async flush() {
+      for (let i = 0; i < 20 && q.length; i++) {
+        for (const cb of q.splice(0)) cb();
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      await new Promise((r) => setTimeout(r, 0));
+    },
+  };
+}
+
+/** 10 grace + a 300-frame block under 12 ms. */
+const RAISE_FRAMES = 310;
+const fast = { interval: 16.7, cpu: 1, gpu: 6 };
+
 describe('raise: rolls well under budget try one tier higher and remember it', () => {
-  /** 10 grace + a 300-frame block under 12 ms. */
-  const RAISE_FRAMES = 310;
-  const fast = { interval: 16.7, cpu: 1, gpu: 6 };
+  let quiet;
+  const setup = (o = {}) => {
+    quiet = idleQueue();
+    return setupBase({ idle: quiet.idle, ...o });
+  };
+  /** The frames, then the idle moment the raise waits for. */
+  const raiseBlock = async (renderer) => {
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await quiet.flush();
+  };
 
   test('auto at medium, a block of fast frames: high, onChange, remembered', async () => {
     const { qc, renderer, remember } = setup({ ms: 10 });
     await qc.ready;
     const seen = [];
     qc.onChange((e) => seen.push(e));
-    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await raiseBlock(renderer);
     expect(qc.tier).toBe('high');
     expect(lastTier(renderer)).toBe(TIERS.high);
     expect(seen).toEqual([expect.objectContaining({ tier: 'high', reason: 'raise' })]);
@@ -500,7 +530,7 @@ describe('raise: rolls well under budget try one tier higher and remember it', (
     await qc.ready;
     expect(qc.tier).toBe('low');
     for (const t of ['medium', 'high', 'ultra', 'ultra']) {
-      renderer.frames(RAISE_FRAMES, 16.7, fast);
+      await raiseBlock(renderer);
       expect(qc.tier).toBe(t);
     }
   });
@@ -509,6 +539,7 @@ describe('raise: rolls well under budget try one tier higher and remember it', (
     const { qc, renderer, remember } = setup({ ms: 5 });
     await qc.ready;
     renderer.frames(1000, 17.5, { interval: 17.5, cpu: 2 });
+    await quiet.flush();
     expect(qc.tier).toBe('high');
     expect(remember).not.toHaveBeenCalled();
   });
@@ -516,7 +547,7 @@ describe('raise: rolls well under budget try one tier higher and remember it', (
   test('an explicit quality pick is never raised', async () => {
     const { qc, renderer, remember } = setup({ settings: { quality: 'medium' } });
     await qc.ready;
-    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await raiseBlock(renderer);
     expect(qc.tier).toBe('medium');
     expect(remember).not.toHaveBeenCalled();
   });
@@ -524,7 +555,7 @@ describe('raise: rolls well under budget try one tier higher and remember it', (
   test('the world cap holds, and nothing is remembered above it', async () => {
     const { qc, renderer, remember } = setup({ ms: 5, settings: { qualityCap: 'high' } });
     await qc.ready;
-    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await raiseBlock(renderer);
     expect(qc.tier).toBe('high');
     expect(remember).not.toHaveBeenCalled();
   });
@@ -535,7 +566,8 @@ describe('raise: rolls well under budget try one tier higher and remember it', (
     renderer.frames(GPU_DROP_FRAMES, 20, { interval: 16.7, cpu: 2, gpu: 20 });
     expect(qc.tier).toBe('medium');
     expect(remember).toHaveBeenLastCalledWith('medium');
-    renderer.frames(RAISE_FRAMES * 2, 16.7, fast);
+    await raiseBlock(renderer);
+    await raiseBlock(renderer);
     expect(qc.tier).toBe('medium');
   });
 
@@ -556,7 +588,180 @@ describe('raise: rolls well under budget try one tier higher and remember it', (
       },
     });
     await qc.ready;
-    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await raiseBlock(renderer);
     expect(qc.tier).toBe('high');
+  });
+});
+
+describe('a raise waits for no dice on screen and an idle moment, compiled ahead', () => {
+  function quietSetup(o = {}) {
+    const quiet = idleQueue();
+    let rolling = false;
+    const t = setupBase({ ms: 10, idle: quiet.idle, busy: () => rolling, ...o });
+    return { ...t, quiet, roll: (v) => (rolling = v) };
+  }
+
+  test('the raise is queued, not applied mid-frame; it applies at the idle moment', async () => {
+    const { qc, renderer, quiet } = quietSetup();
+    await qc.ready;
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    expect(qc.tier).toBe('medium');
+    expect(quiet.size).toBe(1);
+    renderer.frames(RAISE_FRAMES, 16.7, fast); // onRaise again while queued: still one
+    expect(quiet.size).toBe(1);
+    await quiet.flush();
+    expect(qc.tier).toBe('high');
+  });
+
+  test('while dice roll the raise waits; it applies once they are gone', async () => {
+    const { qc, renderer, quiet, roll } = quietSetup();
+    await qc.ready;
+    roll(true);
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await quiet.flush(); // bounded: busy re-queues at every idle moment
+    expect(qc.tier).toBe('medium');
+    expect(quiet.size).toBe(1);
+    roll(false);
+    await quiet.flush();
+    expect(qc.tier).toBe('high');
+  });
+
+  test('prepare compiles the pending tier (its config and flags) before applyTier; done(true) after the listeners', async () => {
+    const order = [];
+    const prepare = vi.fn(async (tier, config, flags) => {
+      order.push(`prepare:${tier}:${config.interiorSteps}:${flags.interiorSteps}`);
+      return (applied) => order.push(`done:${applied}`);
+    });
+    const { qc, renderer, quiet } = quietSetup({ prepare });
+    await qc.ready;
+    renderer.applyTier.mockImplementation((c) => order.push(`apply:${c.interiorSteps}`));
+    qc.onChange((e) => order.push(`event:${e.reason}`));
+    renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await quiet.flush();
+    expect(order).toEqual(['prepare:high:32:32', 'apply:32', 'event:raise', 'done:true']);
+    expect(qc.tier).toBe('high');
+  });
+
+  test('a roll that starts while compiling puts the raise off (done(false)), and it is tried again', async () => {
+    const dones = [];
+    let roll;
+    const prepare = vi.fn(async () => {
+      roll(true);
+      return (applied) => dones.push(applied);
+    });
+    const t = quietSetup({ prepare });
+    roll = t.roll;
+    await t.qc.ready;
+    t.renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await t.quiet.flush();
+    expect(t.qc.tier).toBe('medium');
+    expect(dones).toEqual([false]);
+    expect(t.quiet.size).toBe(1);
+    prepare.mockImplementation(async () => (applied) => dones.push(applied));
+    roll(false);
+    await t.quiet.flush();
+    expect(t.qc.tier).toBe('high');
+    expect(dones).toEqual([false, true]);
+  });
+
+  test('a drop, a quality pick or a shader failure before the idle moment cancels the raise', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const drop = quietSetup();
+    await drop.qc.ready;
+    drop.renderer.frames(RAISE_FRAMES, 16.7, fast);
+    drop.renderer.frames(GPU_DROP_FRAMES, 20, { interval: 16.7, cpu: 2, gpu: 20 });
+    expect(drop.qc.tier).toBe('low');
+    await drop.quiet.flush();
+    expect(drop.qc.tier).toBe('low');
+
+    const pick = quietSetup();
+    await pick.qc.ready;
+    pick.renderer.frames(RAISE_FRAMES, 16.7, fast);
+    pick.values.quality = 'medium';
+    pick.qc.refresh('quality');
+    await pick.quiet.flush();
+    expect(pick.qc.tier).toBe('medium');
+
+    const shader = quietSetup();
+    await shader.qc.ready;
+    shader.renderer.frames(RAISE_FRAMES, 16.7, fast);
+    shader.renderer.shaderError();
+    await shader.quiet.flush();
+    expect(shader.qc.tier).toBe('low');
+    warn.mockRestore();
+  });
+
+  test('a tier change while compiling makes the prepared raise stale: not applied, done(false)', async () => {
+    const dones = [];
+    let t;
+    const prepare = vi.fn(async () => {
+      t.values.qualityCap = 'low';
+      t.qc.refresh('qualityCap');
+      return (applied) => dones.push(applied);
+    });
+    t = quietSetup({ prepare });
+    await t.qc.ready;
+    t.renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await t.quiet.flush();
+    expect(t.qc.tier).toBe('low');
+    expect(dones).toEqual([false]);
+  });
+
+  test('a prepare that fails or outlasts its timeout still applies; a late one is given done(false)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failing = quietSetup({ prepare: async () => Promise.reject(new Error('lost')) });
+    await failing.qc.ready;
+    failing.renderer.frames(RAISE_FRAMES, 16.7, fast);
+    await failing.quiet.flush();
+    expect(failing.qc.tier).toBe('high');
+
+    let resolve;
+    const done = vi.fn();
+    const slow = quietSetup({
+      prepareTimeoutMs: 5,
+      prepare: () => new Promise((r) => (resolve = r)),
+    });
+    await slow.qc.ready;
+    slow.renderer.frames(RAISE_FRAMES, 16.7, fast);
+    slow.quiet.flush();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(slow.qc.tier).toBe('high');
+    resolve(done);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(done).toHaveBeenCalledWith(false);
+    expect(warn).toHaveBeenCalledWith('dicer: tier precompile failed', expect.any(Error));
+    warn.mockRestore();
+  });
+});
+
+describe('a drop applies at once; mid-roll it settles at the next quiet moment', () => {
+  test("a drop while dice roll emits 'drop' now and one 'settle' once they are gone", async () => {
+    const quiet = idleQueue();
+    let rolling = true;
+    const { qc, renderer } = setupBase({ ms: 2, idle: quiet.idle, busy: () => rolling });
+    await qc.ready;
+    const seen = [];
+    qc.onChange((e) => seen.push(e.reason));
+    renderer.frames(GPU_DROP_FRAMES, 20, { interval: 16.7, cpu: 2, gpu: 20 });
+    expect(qc.tier).toBe('high');
+    expect(seen).toEqual(['drop']);
+    renderer.frames(GPU_DROP_FRAMES, 20, { interval: 16.7, cpu: 2, gpu: 20 });
+    expect(seen).toEqual(['drop', 'drop']);
+    expect(quiet.size).toBe(1);
+    await quiet.flush();
+    expect(seen).toEqual(['drop', 'drop']);
+    rolling = false;
+    await quiet.flush();
+    expect(seen).toEqual(['drop', 'drop', 'settle']);
+    expect(qc.tier).toBe('medium');
+  });
+
+  test('a drop with no dice on screen has nothing to settle', async () => {
+    const quiet = idleQueue();
+    const { qc, renderer } = setupBase({ ms: 2, idle: quiet.idle, busy: () => false });
+    await qc.ready;
+    renderer.frames(GPU_DROP_FRAMES, 20, { interval: 16.7, cpu: 2, gpu: 20 });
+    expect(qc.tier).toBe('high');
+    expect(quiet.size).toBe(0);
   });
 });

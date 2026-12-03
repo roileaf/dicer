@@ -137,48 +137,48 @@ const RAISE_OVER = Math.floor(0.05 * RAISE_FRAMES);
  * the interval keeps every frame at 16.7 ms, so only a timer or a faster display can raise.
  */
 export class AdaptiveQuality {
-  #budget;
-  #window;
-  #onDrop;
-  #ema = null;
-  #streak = 0;
-  #dropped = 0;
-  #grace = GRACE_FRAMES;
-  #ring = new Float64Array(BASELINE_FRAMES);
-  #ringSize = 0;
-  #ringNext = 0;
-  #frozen = null;
-  #gpuBudget;
+  _budget;
+  _window;
+  _onDrop;
+  _ema = null;
+  _streak = 0;
+  _dropped = 0;
+  _grace = GRACE_FRAMES;
+  _ring = new Float64Array(BASELINE_FRAMES);
+  _ringSize = 0;
+  _ringNext = 0;
+  _frozen = null;
+  _gpuBudget;
   // P9-R11: the GPU-path window as two rings plus running counts of frames over budget, so a
   // frame costs O(1): sorted[k] > budget exactly when more than k samples are over it. The
   // sorted numbers are computed only when a drop fires (for lastDrop).
-  #gpuRing = new Float64Array(GPU_WINDOW);
-  #cpuRing = new Float64Array(GPU_WINDOW);
-  #winSize = 0;
-  #winNext = 0;
-  #gpuOver = 0;
-  #cpuOver = 0;
-  #lastDrop = null;
-  #onRaise;
-  #block = 0;
-  #heavy = 0;
+  _gpuRing = new Float64Array(GPU_WINDOW);
+  _cpuRing = new Float64Array(GPU_WINDOW);
+  _winSize = 0;
+  _winNext = 0;
+  _gpuOver = 0;
+  _cpuOver = 0;
+  _lastDrop = null;
+  _onRaise;
+  _block = 0;
+  _heavy = 0;
 
   constructor({ budgetMs = 20, window = 30, gpuBudgetMs = GPU_BUDGET_MS, onDrop, onRaise } = {}) {
-    this.#budget = budgetMs;
-    this.#gpuBudget = gpuBudgetMs;
-    this.#window = window;
-    this.#onDrop = onDrop;
-    this.#onRaise = onRaise;
+    this._budget = budgetMs;
+    this._gpuBudget = gpuBudgetMs;
+    this._window = window;
+    this._onDrop = onDrop;
+    this._onRaise = onRaise;
   }
 
   get dropped() {
-    return this.#dropped;
+    return this._dropped;
   }
 
   /** The learned baseline (median rAF interval, ms), or null before any interval. */
   get baseline() {
-    if (this.#ringSize === 0) return null;
-    const s = Array.from(this.#ring.subarray(0, this.#ringSize)).sort((a, b) => a - b);
+    if (this._ringSize === 0) return null;
+    const s = Array.from(this._ring.subarray(0, this._ringSize)).sort((a, b) => a - b);
     const m = s.length >> 1;
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   }
@@ -190,99 +190,99 @@ export class AdaptiveQuality {
    */
   frame(ms, { interval, cpu, gpu, gpuPending } = {}) {
     if (Number.isFinite(interval) && interval > 0) {
-      this.#ring[this.#ringNext] = Math.min(interval, MAX_INTERVAL_MS);
-      this.#ringNext = (this.#ringNext + 1) % BASELINE_FRAMES;
-      this.#ringSize = Math.min(this.#ringSize + 1, BASELINE_FRAMES);
+      this._ring[this._ringNext] = Math.min(interval, MAX_INTERVAL_MS);
+      this._ringNext = (this._ringNext + 1) % BASELINE_FRAMES;
+      this._ringSize = Math.min(this._ringSize + 1, BASELINE_FRAMES);
     }
     // P9-R19: the GPU timer is on but no result resolved this frame: nothing to judge, and the
     // GPU window must not be cleared (the EMA path below would).
     if (gpuPending) return;
     const timed = Number.isFinite(gpu) && gpu >= 0;
-    if (this.#grace > 0) {
-      this.#grace--; // P2-R10: ignore the frames right after construction, reset() or a tier change
+    if (this._grace > 0) {
+      this._grace--; // P2-R10: ignore the frames right after construction, reset() or a tier change
       return;
     }
-    this.#heavy += (timed ? Math.max(gpu, Number.isFinite(cpu) ? cpu : 0) : ms) >= RAISE_MS;
-    if (++this.#block >= RAISE_FRAMES) {
-      const light = this.#heavy <= RAISE_OVER;
-      this.#block = this.#heavy = 0;
+    this._heavy += (timed ? Math.max(gpu, Number.isFinite(cpu) ? cpu : 0) : ms) >= RAISE_MS;
+    if (++this._block >= RAISE_FRAMES) {
+      const light = this._heavy <= RAISE_OVER;
+      this._block = this._heavy = 0;
       if (light) {
         this.reset();
-        this.#onRaise?.();
+        this._onRaise?.();
         return;
       }
     }
     if (timed) {
-      this.#gpuFrame(gpu, Number.isFinite(cpu) ? cpu : 0);
+      this._gpuFrame(gpu, Number.isFinite(cpu) ? cpu : 0);
       return;
     }
-    this.#clearWindow();
-    ms = Math.min(ms, 3 * this.#budget); // one hitch must not count as a sustained slowdown
-    this.#ema = this.#ema === null ? ms : this.#ema + 0.1 * (ms - this.#ema);
-    const base = this.#streak > 0 ? this.#frozen : this.baseline;
-    const slow = this.#ema > this.#budget && (base === null || this.#ema > BASELINE_FACTOR * base);
+    this._clearWindow();
+    ms = Math.min(ms, 3 * this._budget); // one hitch must not count as a sustained slowdown
+    this._ema = this._ema === null ? ms : this._ema + 0.1 * (ms - this._ema);
+    const base = this._streak > 0 ? this._frozen : this.baseline;
+    const slow = this._ema > this._budget && (base === null || this._ema > BASELINE_FACTOR * base);
     if (!slow) {
-      this.#streak = 0;
-      this.#frozen = null;
+      this._streak = 0;
+      this._frozen = null;
       return;
     }
-    if (this.#streak === 0) this.#frozen = base;
-    if (++this.#streak < this.#window) return;
-    this.#dropNow({ path: 'ema', ema: this.#ema, baseline: this.#frozen, streak: this.#streak });
+    if (this._streak === 0) this._frozen = base;
+    if (++this._streak < this._window) return;
+    this._dropNow({ path: 'ema', ema: this._ema, baseline: this._frozen, streak: this._streak });
   }
 
   /** GPU-timer path: GPU p95 and CPU median of the last 60 frames against the budget. */
-  #gpuFrame(gpu, cpu) {
-    const budget = this.#gpuBudget;
+  _gpuFrame(gpu, cpu) {
+    const budget = this._gpuBudget;
     const cap = 3 * budget;
-    const gr = this.#gpuRing;
-    const cr = this.#cpuRing;
-    const i = this.#winNext;
+    const gr = this._gpuRing;
+    const cr = this._cpuRing;
+    const i = this._winNext;
     // a full window: the oldest sample (at i) leaves it
-    if (this.#winSize === GPU_WINDOW) this.#gpuOver -= gr[i] > budget, this.#cpuOver -= cr[i] > budget;
-    else this.#winSize++;
-    this.#gpuOver += (gr[i] = Math.min(gpu, cap)) > budget;
-    this.#cpuOver += (cr[i] = Math.min(cpu, cap)) > budget;
-    this.#winNext = (i + 1) % GPU_WINDOW;
-    if (this.#winSize < GPU_WINDOW) return;
-    const gpuSlow = this.#gpuOver > GPU_WINDOW - 1 - GPU_P95_INDEX;
-    const cpuSlow = this.#cpuOver > GPU_WINDOW - 1 - CPU_MEDIAN_INDEX;
+    if (this._winSize === GPU_WINDOW) this._gpuOver -= gr[i] > budget, this._cpuOver -= cr[i] > budget;
+    else this._winSize++;
+    this._gpuOver += (gr[i] = Math.min(gpu, cap)) > budget;
+    this._cpuOver += (cr[i] = Math.min(cpu, cap)) > budget;
+    this._winNext = (i + 1) % GPU_WINDOW;
+    if (this._winSize < GPU_WINDOW) return;
+    const gpuSlow = this._gpuOver > GPU_WINDOW - 1 - GPU_P95_INDEX;
+    const cpuSlow = this._cpuOver > GPU_WINDOW - 1 - CPU_MEDIAN_INDEX;
     if (gpuSlow || cpuSlow)
-      this.#dropNow({ path: 'gpu', gpuP95: kth(gr, GPU_P95_INDEX), cpuMedian: kth(cr, CPU_MEDIAN_INDEX), gpuSlow, cpuSlow });
+      this._dropNow({ path: 'gpu', gpuP95: kth(gr, GPU_P95_INDEX), cpuMedian: kth(cr, CPU_MEDIAN_INDEX), gpuSlow, cpuSlow });
   }
 
-  #clearWindow() {
-    this.#winSize = 0;
-    this.#winNext = 0;
-    this.#gpuOver = 0;
-    this.#cpuOver = 0;
+  _clearWindow() {
+    this._winSize = 0;
+    this._winNext = 0;
+    this._gpuOver = 0;
+    this._cpuOver = 0;
   }
 
   /** P9-R8: why the last drop fired (null before any); kept across reset() for the report. */
   get lastDrop() {
-    return this.#lastDrop ? { ...this.#lastDrop } : null;
+    return this._lastDrop ? { ...this._lastDrop } : null;
   }
 
-  #dropNow(reason) {
-    this.#lastDrop = reason;
-    this.#dropped++;
-    this.#ema = null;
-    this.#streak = 0;
-    this.#frozen = null;
-    this.#clearWindow();
-    this.#block = this.#heavy = 0;
-    this.#grace = GRACE_FRAMES;
-    this.#onDrop?.(this.#dropped);
+  _dropNow(reason) {
+    this._lastDrop = reason;
+    this._dropped++;
+    this._ema = null;
+    this._streak = 0;
+    this._frozen = null;
+    this._clearWindow();
+    this._block = this._heavy = 0;
+    this._grace = GRACE_FRAMES;
+    this._onDrop?.(this._dropped);
   }
 
   /** Clears the EMA, the streak and the dropped count; the learned baseline is kept. */
   reset() {
-    this.#ema = null;
-    this.#streak = 0;
-    this.#frozen = null;
-    this.#dropped = 0;
-    this.#clearWindow();
-    this.#block = this.#heavy = 0;
-    this.#grace = GRACE_FRAMES;
+    this._ema = null;
+    this._streak = 0;
+    this._frozen = null;
+    this._dropped = 0;
+    this._clearWindow();
+    this._block = this._heavy = 0;
+    this._grace = GRACE_FRAMES;
   }
 }

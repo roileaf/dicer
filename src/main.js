@@ -400,6 +400,7 @@ let ownLook = null; // this user's own look for a die of `faces` faces (the type
 /** This user's dice per die type as a roll resolves them (module set, faces, model): what the warm-up builds. */
 let ownSpecs = () => null;
 let lookWarm = null; // the editors' table warm-up (render/warm-extras.js createLookWarm), once asked for
+let rebuilt = null; // the warm-up the last quality change started (a raise holds its set until it ends)
 
 const warmUp = createWarmup({
   getBox: () => diceBox,
@@ -422,6 +423,7 @@ function onOtherUserLook(user, changes) {
 /**
  * The look, a feature flag or the tier changed: new rolls get rebuilt materials, rolls in
  * flight keep theirs (unless a shader failed: then they move onto the rebuilt ones too).
+ * Returns the warm-up's promise.
  */
 function refreshMaterials({ replaceInFlight = false } = {}) {
   if (!diceBox) return;
@@ -431,7 +433,7 @@ function refreshMaterials({ replaceInFlight = false } = {}) {
     console.error('dicer: cannot rebuild dice materials', err);
   }
   appearanceRewarm.markWarmed();
-  warmUp();
+  return warmUp();
 }
 
 /** The raw world settings storage (a WorldSettings collection); DSN's scope is not registered. */
@@ -852,6 +854,18 @@ Hooks.once('ready', async () => {
         atlas,
         notify: (message) => ui.notifications?.info(message),
         localize: (key) => game.i18n.localize(key),
+        // a raise waits for no dice on screen (also none held for a throw)
+        busy: () => diceBox?.activeRolls > 0 || diceBox?.showingRolls > 0,
+        // A raise compiles its tier's own-look programs (and environment) first, and holds them
+        // until the rebuild after the 'raise' event has its materials, which then reuse them.
+        prepare: async (tier, config, flags) => {
+          const { materials, geometry, fades, release } = diceBox.acquireWarmup(undefined, null, flags);
+          await renderer.warmup(materials, geometry, fades, { envResolution: config.envResolution }).catch((err) => {
+            release();
+            throw err;
+          });
+          return (applied) => (applied ? Promise.resolve(rebuilt).then(release, release) : release());
+        },
       });
       faceTextures = createFaceTextures({ loadImage: loadFaceImage, loadFont: loadFaceFont });
       soundEngine?.dispose();
@@ -1093,7 +1107,11 @@ Hooks.once('ready', async () => {
       // The look-extras chunk landed: later rolls draw the real looks, not their fallbacks.
       stopLookExtras = onLookExtrasReady(refreshMaterials);
       // 'shader': the low fallback or the P2-R12 safe flags; dice in flight move over too.
-      quality.onChange((event) => refreshMaterials({ replaceInFlight: event.reason === 'shader' }));
+      // 'settle': the quiet moment after a mid-roll drop, compiled for the environment put off then.
+      quality.onChange((event) => {
+        rebuilt =
+          event.reason === 'settle' ? warmUp() : refreshMaterials({ replaceInFlight: event.reason === 'shader' });
+      });
       // three rebuilds every program lazily on a restored context: compile them ahead again.
       renderer.onContextRestored(() => warmUp());
       // Once the probe has picked the tier: rebuild for it and compile ahead of the first roll.
