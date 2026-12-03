@@ -1153,6 +1153,26 @@ describe('_throwLook', () => {
     expect('system' in by.d4).toBe(false); // no preset for it: just the look
   });
 
+  test("a theme imported from a module dice set throws on that set's presets, as its rolls do", () => {
+    const presets = { d20: { labels: ['a'] }, d6: { labels: ['b'] } };
+    const registry = { presetFor: vi.fn((sys, type) => (sys === 'irl-pc-essie' ? presets[type] ?? null : null)) };
+    const facesFor = vi.fn(() => ({ kind: 'labels' }));
+    const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry, facesFor });
+    a._throwLook({ id: 'user.u.essie', appearance: theme.appearance, system: 'irl-pc-essie' });
+    const by = Object.fromEntries(diceBox.roll.mock.calls[0][0].map((s) => [s.type, s]));
+    expect(by.d20).toMatchObject({ system: 'irl-pc-essie', dsnType: 'd20', faces: { kind: 'labels' }, appearance: theme.appearance });
+    expect(by.d6).toMatchObject({ system: 'irl-pc-essie', dsnType: 'd6' });
+    expect('system' in by.d4).toBe(false); // no preset for it: just the look
+  });
+
+  test('a theme with no system throws its look only', () => {
+    const registry = { presetFor: vi.fn(() => ({ labels: ['a'] })) };
+    const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry, facesFor: () => undefined });
+    a._throwLook({ id: 'user.u.plain', appearance: theme.appearance });
+    expect(registry.presetFor).not.toHaveBeenCalled();
+    for (const s of diceBox.roll.mock.calls[0][0]) expect('system' in s).toBe(false);
+  });
+
   test("is a preview: thrown with mine 'always', above the window it came from", () => {
     api._throwLook(theme);
     expect(diceBox.roll.mock.calls[0][1]).toMatchObject({ mine: 'always' });
