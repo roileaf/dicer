@@ -2,11 +2,12 @@ import { expect, test, vi } from 'vitest';
 
 // The worker hands the whole THROW request to the sim: obstacles and splatSpeed included.
 const throws = [];
+const made = [];
 vi.mock('virtual:rapier-wasm-url', () => ({ default: 'rapier.wasm' }));
 vi.mock('../../src/physics/sim.js', () => ({
   initPhysics: async () => {},
   prewarm: () => {},
-  createSim: () => ({
+  createSim: (...args) => (made.push(args), {
     throw: (req) => (throws.push(req), { settledStep: 1 }),
   }),
 }));
@@ -15,7 +16,9 @@ test('the worker passes obstacles and splatSpeed to sim.throw', async () => {
   const posted = [];
   globalThis.self = { postMessage: (m) => posted.push(m) };
   await import('../../src/physics/physics.worker.js');
-  await self.onmessage({ data: { type: 'init', hulls: {} } });
+  const readers = { d20: { normals: new Float32Array(60), read: null, mode: 1, gap: 0.3 } };
+  await self.onmessage({ data: { type: 'init', hulls: {}, readers } });
+  expect(made[0][2]).toBe(readers); // INIT's readers: every throw nudges a cocked die
   const obstacles = [{ x: 1, z: 2, r: 0.9, h: 1.5 }];
   await self.onmessage({
     data: { type: 'throw', id: 4, dice: [{ type: 'd6' }], seed: 9, obstacles, splatSpeed: 10 },

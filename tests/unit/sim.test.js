@@ -670,10 +670,11 @@ test('a throw without free or launch is byte-identical to before (hash, with and
   );
   const pet = [{ x: 0, z: 0, r: 0.8, h: 2 }];
   // Re-recorded for the coin tip (sim.js tipCoins): this throw's d2 ended standing on its rim.
-  expect(
-    framesHash(runHand(['d2', 'd4crystal', 'd16', 'd14'], 99, { obstacles: pet }).chunks),
-  ).toBe('e67bed3f');
-  expect(runHand(['d6', 'd6'], 7).res.nudges).toEqual([0, 0]);
+  // Re-recorded when seeded throws began nudging cocked dice: one of these ended cocked.
+  const tipped = runHand(['d2', 'd4crystal', 'd16', 'd14'], 99, { obstacles: pet });
+  expect(tipped.res.nudges.some((k) => k > 0)).toBe(true);
+  expect(framesHash(tipped.chunks)).toBe('f3dc33fc');
+  expect(runHand(['d6', 'd6'], 7, {}, null).res.nudges).toEqual([0, 0]);
 });
 
 test("a free throw that needs no nudge has the automatic throw's frames (the main stream is untouched)", () => {
@@ -686,9 +687,12 @@ test("a free throw that needs no nudge has the automatic throw's frames (the mai
 test('a free throw with a die launched balanced on an edge ends clean, with a nudge in the frames', () => {
   // R5: leaned on a die rather than balanced, so the cocked rest is deterministic.
   const shape = getShape('d6');
-  const plain = runHand(LEAN.dice, 3, { launch: LEAN.launch });
+  const plain = runHand(LEAN.dice, 3, { launch: LEAN.launch }, null);
   const plainLast = posesOf(plain.chunks, 2).at(-1);
-  expect(isCocked(shape, plainLast[1].q), 'without free the die stays leaning').toBe(true);
+  expect(isCocked(shape, plainLast[1].q), 'without readers the die stays leaning').toBe(true);
+  const seeded = runHand(LEAN.dice, 3, { launch: LEAN.launch });
+  expect(seeded.res.nudges[1], 'a seeded throw with readers is nudged too').toBeGreaterThanOrEqual(1);
+  expect(isCocked(shape, posesOf(seeded.chunks, 2).at(-1)[1].q)).toBe(false);
 
   const { res, chunks } = runHand(LEAN.dice, 3, { free: true, launch: LEAN.launch });
   expect(res.nudges[1]).toBeGreaterThanOrEqual(1);
@@ -878,6 +882,31 @@ test('setReaders (the READERS message) gives a sim made without readers its nudg
   } finally {
     warn.mockRestore();
   }
+});
+
+test('a seeded throw (not by hand) never leaves a die cocked: a d20 tipping over an edge is nudged flat', () => {
+  // Seeds 37 and 125 used to end with a lone d20 standing on an edge (its two top faces level).
+  const d20 = getShape('d20');
+  for (const seed of [10, 22, 37, 49, 125]) {
+    const { res, chunks } = runHand(['d20'], seed);
+    const last = chunks.at(-1);
+    const o = (last.steps - 1) * FLOATS_PER_DIE;
+    const q = { x: last.data[o + 3], y: last.data[o + 4], z: last.data[o + 5], w: last.data[o + 6] };
+    expect(isCocked(d20, q)).toBe(false);
+    expect(res.nudges[0]).toBeGreaterThanOrEqual(1);
+  }
+  let cocked = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const types = ['d20', 'd20', 'd10', 'd8'];
+    const { chunks } = runHand(types, seed);
+    const last = chunks.at(-1);
+    types.forEach((type, d) => {
+      const o = ((last.steps - 1) * types.length + d) * FLOATS_PER_DIE;
+      const q = { x: last.data[o + 3], y: last.data[o + 4], z: last.data[o + 5], w: last.data[o + 6] };
+      if (isCocked(getShape(type), q)) cocked++;
+    });
+  }
+  expect(cocked).toBe(0);
 });
 
 test('missing readers -> free throws read nothing and never nudge (warn once)', () => {

@@ -1,6 +1,7 @@
 import { dropCoreDiceSound } from './foundry/core-dice-sound.js';
 import { createPhysicsWorker, PhysicsClient } from './physics/physics-client.js';
 import { computeHulls } from './physics/hulls.js';
+import { computeReaders } from './physics/readers.js';
 import { DiceRenderer } from './render/renderer.js';
 import { loadDigitAtlas } from './render/sdf-atlas.js';
 import { onLookExtrasReady } from './render/extras-loader.js';
@@ -820,8 +821,9 @@ Hooks.once('ready', async () => {
     // loadDigitAtlas appends /digits.json and /digits.png to this folder.
     loadAtlas: () => loadDigitAtlas(foundry.utils.getRoute('modules/dicer/assets/fonts')),
     // No initial area: DiceBox sends the real one through resize() on construction.
+    // The face readers let every throw nudge a die that comes to rest cocked.
     createPhysics: () =>
-      new PhysicsClient(createPhysicsWorker, { hulls: computeHulls() }),
+      new PhysicsClient(createPhysicsWorker, { hulls: computeHulls(), readers: computeReaders() }),
     createRenderer: () =>
       new DiceRenderer({
         container: createLayer(),

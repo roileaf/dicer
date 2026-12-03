@@ -564,7 +564,10 @@ describe('build', () => {
     // Sherp's December batch (the chatMarks setting and its check, a look's light switch in
     // normalisation and the light pools, the menus reordered, trayShow out of the settings window):
     // owner approved +309 B (52,659 -> 52,968), 2026-12-01.
-    expect(growth).toBeLessThanOrEqual(52_968);
+    // Seeded throws nudge cocked dice (a d20 left on an edge showed its result tilted): the face
+    // readers (physics/readers.js, core/read-side.js) go to the worker with INIT: owner approved
+    // +648 B (52,968 -> 53,616), 2026-12-03.
+    expect(growth).toBeLessThanOrEqual(53_616);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

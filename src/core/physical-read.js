@@ -1,46 +1,15 @@
 /**
  * Reading a free die physically (rolling by hand): the face that landed counts. Only the lazy hand
- * chunk (and computeReaders, which it calls) uses this module, so none of it is in world start.
+ * chunk uses this module; what the physics worker's face readers need (read-side.js) is in world
+ * start.
  */
-import * as THREE from 'three';
 import { resultOf } from './dice-shapes.js';
 import { COCKED_FRACTION } from '../physics/protocol.js';
-import { faceNormals, rank, readTopFace } from './face-reader.js';
-
-const _n = new THREE.Vector3();
+import { rank, readTopFace } from './face-reader.js';
+import { flatGap, isD16, readSign, topFaceClearance } from './read-side.js';
 
 /** H-2: a die is cocked below this fraction of its own flat gap (a coin: cap |y| below 0.5). */
-export { COCKED_FRACTION };
-
-// A resting d16 has two equally-up kites (gap 0), so it is read from below (H-1).
-const isD16 = (shape) => shape.type === 'd16';
-/** The read side: -1 (the face on the table) for the d4 and the d16, else +1. */
-export const readSign = (shape) => (shape.readMode === 'down' || isD16(shape) ? -1 : 1);
-
-/**
- * Gap between the best and second-best read normal at pose q, on the read side, among readFaces
- * when given. A coin: its cap normal's |y|.
- */
-export function topFaceClearance(shape, q) {
-  const [, b, s] = rank(shape, q, readSign(shape));
-  return shape.kind === 'coin' ? b : b - s;
-}
-
-const gaps = new WeakMap();
-/** Smallest clearance over the shape's restable faces, each lying on the table (cached). */
-export function flatGap(shape) {
-  if (!gaps.has(shape)) {
-    const down = new THREE.Vector3(0, -1, 0);
-    const N = faceNormals(shape);
-    const ids = shape.readFaces ?? N.map((_, i) => i);
-    const q = new THREE.Quaternion();
-    gaps.set(
-      shape,
-      Math.min(...ids.map((i) => topFaceClearance(shape, q.setFromUnitVectors(_n.copy(N[i]), down)))),
-    );
-  }
-  return gaps.get(shape);
-}
+export { COCKED_FRACTION, flatGap, readSign, topFaceClearance };
 
 export const isCocked = (shape, q) => topFaceClearance(shape, q) < COCKED_FRACTION * flatGap(shape);
 
