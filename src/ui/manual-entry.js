@@ -104,6 +104,13 @@ export function numberOf(denomination) {
 }
 
 export const MANUAL_CSS = `
+.application.dicer-manual-form {
+  max-height: calc(100vh - 20px);
+}
+.application.dicer-manual-form > .window-content {
+  min-height: 0;
+  overflow-y: auto;
+}
 .application.dicer-manual-form .standard-form {
   flex-direction: row;
   flex-wrap: wrap;
