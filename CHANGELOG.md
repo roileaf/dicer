@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.11
+
+- **Fixed: Auto quality never ran its speed test in 1.5.10.** The test failed at once in Foundry, so every computer stayed on **Medium**, whatever its GPU, and a level Auto learned from rolls was forgotten on the next load. The test now runs, a level learned from rolls is kept even before the test has finished, and a failed test leaves a warning in the console.
+
 ## 1.5.10
 
 - **Advantage and fortune in Throw by hand.** The **Throw by hand** window now has the same pair of buttons as the chat dice bar for your system: **Adv** / **Dis** in D&D 5e and similar systems, **Fortune** / **Misfortune** in PF2e and SF2e, **Edge** / **Bane** in Draw Steel. Advantage throws two d20s and keeps the higher. Hiding the pair in the chat dice bar hides it here too.
