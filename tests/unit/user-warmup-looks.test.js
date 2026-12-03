@@ -1,4 +1,4 @@
-import { userWarmupLooks, WARMUP_TERMS } from '../../src/render/user-looks.js';
+import { userWarmupLooks, warmEntry, WARMUP_TERMS } from '../../src/render/user-looks.js';
 import { dsnTypeOf } from '../../src/core/dice-shapes.js';
 
 // Each player's first roll on another screen compiled that look's shaders on its first frame
@@ -41,5 +41,27 @@ describe('userWarmupLooks', () => {
       lookOf: (_id, term) => (term.faces === 20 ? ruby : jade),
     });
     expect(perType).toEqual([jade, ruby]);
+  });
+});
+
+describe('warmEntry', () => {
+  const look = { body: { type: 'opaque', color: '#123456' } };
+  test('a standard die warms by its appearance alone', () => {
+    expect(warmEntry({ appearance: look, system: 'standard', dsnType: 'd20' })).toBe(look);
+  });
+  test('a module set die keeps its system, type, faces and model, so its own program is warmed', () => {
+    const faces = { key: 'k', labels: [] };
+    expect(warmEntry({ appearance: look, system: 'cliff-relic', dsnType: 'd20', faces, model: 'm.glb', themeId: 'x' })).toEqual({
+      appearance: look,
+      system: 'cliff-relic',
+      dsnType: 'd20',
+      faces,
+      model: 'm.glb',
+    });
+    expect(warmEntry({ appearance: look, system: 'standard', dsnType: 'd6', faces })).toMatchObject({ faces });
+  });
+  test('nothing for an undecorated die', () => {
+    expect(warmEntry(null)).toBeNull();
+    expect(warmEntry({})).toBeNull();
   });
 });

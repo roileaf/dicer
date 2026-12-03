@@ -5,6 +5,7 @@
  * editor, its own lazy chunk), export / import files and the GM's publish. The pure logic is in ./theme-form.js; the data actions below
  * (assign, clear, save, import, export, publish) are exported so they can be tested without a DOM.
  */
+import { warmWhenIdle } from './table-warm.js';
 import { currentOffFeatures } from './off-features.js';
 import { chosenRef, isNeverChose, mirrorLookSetting, neverChoseRef, readUserLooks } from '../compat/user-looks.js';
 import {
@@ -531,6 +532,8 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   #searchTimer = null;
   #searchCaret = null; // [start, end] of the search box's selection while it has focus, restored after a render
   #selected = null; // the theme id shown in the detail panel
+  #warmedId = null; // the detail panel's theme last warmed on the table (table-warm.js)
+  #cancelWarm = null;
   #target = null; // the "Use this theme for" value the select starts on (an actor's Dice look button sets it)
   #urls = new Map(); // theme id -> thumbnail URL already made (re-renders show it at once)
   #thumbs = null;
@@ -885,6 +888,12 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#stopPreview();
     const canvas = this.element?.querySelector?.('canvas.dicer-live');
     const theme = canvas ? this.#find(this.#selected) : null;
+    // its Throw compiles nothing then: the entry's programs go to the table in an idle moment
+    if (theme && !theme.stub && theme.id !== this.#warmedId) {
+      this.#warmedId = theme.id;
+      this.#cancelWarm?.();
+      this.#cancelWarm = warmWhenIdle(theme);
+    }
     const thumbs = theme && !theme.preview && !theme.stub ? this.#thumbnailer() : null; // a static preview needs no live die
     if (!thumbs) return;
     const stage = canvas.closest('.dicer-stage');
@@ -1194,6 +1203,8 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#token++;
     clearTimeout(this.#searchTimer);
     this.#searchTimer = null;
+    this.#cancelWarm?.();
+    this.#cancelWarm = null;
     this.#stopPreview(); // nothing keeps drawing once the browser is closed
     this.#thumbs?.dispose();
     this.#thumbs = null;

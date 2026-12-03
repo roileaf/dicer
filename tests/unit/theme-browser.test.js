@@ -1048,6 +1048,32 @@ describe('the browser actions', () => {
       return { app, canvas };
     };
 
+    it('warms the selected entry on the table in an idle moment, once per entry, and a close cancels it (audit finding 2)', async () => {
+      vi.useFakeTimers();
+      try {
+        const _warmLook = vi.fn(async () => {});
+        globalThis.game.dice3d._warmLook = _warmLook;
+        const { app } = await open();
+        expect(_warmLook).not.toHaveBeenCalled(); // not on the open itself
+        vi.advanceTimersByTime(2000);
+        expect(_warmLook).toHaveBeenCalledTimes(1);
+        expect(_warmLook.mock.calls[0][0].id).toBe('default');
+        expect(_warmLook.mock.calls[0][1]).toEqual({ idle: true });
+        app._onRender(); // a re-render of the same entry
+        vi.advanceTimersByTime(2000);
+        expect(_warmLook).toHaveBeenCalledTimes(1);
+        const other = new mod.ThemeBrowser();
+        await other._prepareContext();
+        stageFor(other);
+        other._onRender();
+        await other.close();
+        vi.advanceTimersByTime(2000);
+        expect(_warmLook).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('starts a preview of the selected theme on a canvas sized by the pixel ratio (max 2)', async () => {
       const before = globalThis.devicePixelRatio;
       globalThis.devicePixelRatio = 3;

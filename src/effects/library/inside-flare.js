@@ -30,7 +30,7 @@ export function flareLevel(e, duration, reduced) {
 }
 
 // the uInteriorFlare uniform object -> the levels of the flares running on it. Keyed by the
-// uniform, not the die: DiceBox's #reisolate carries the same uniform object to a new material.
+// uniform, not the die: DiceBox's _reisolate carries the same uniform object to a new material.
 const active = new WeakMap();
 
 function write(uniform) {

@@ -266,7 +266,7 @@ function failed(resolver, err) {
   if (h && !h.fallback && !handThrows.has(h.id)) h.fallback = st.fallback;
 }
 
-/** The geometry DiceBox draws `spec` with (its #makeDie rule): a crystal-look d4 is a d4crystal, a bullet-look d6 a d6bullet. */
+/** The geometry DiceBox draws `spec` with (its _makeDie rule): a crystal-look d4 is a d4crystal, a bullet-look d6 a d6bullet. */
 function shapeTypeOf(spec, rollLook) {
   const look = spec.appearance ? normalizeAppearance(spec.appearance) : rollLook;
   return !spec.variant && spec.dsnType !== 'd100' && !(spec.model && modelRotationFor(spec)) && !spec.faces

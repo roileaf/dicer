@@ -4346,3 +4346,184 @@ test("only a check's d20 may splat a pet: every other die, and a damage d20, is 
   expect(maySplat('d6')).toBe(false);
   expect(maySplat('d100')).toBe(false);
 });
+
+describe('warm-up of the own module dice set (audit finding 1)', () => {
+  const look = { body: { type: 'opaque', color: '#7a5a3a' } };
+  const system = () => ({
+    getCacheString: vi.fn(() => 'relic'),
+    processMaterial: vi.fn(),
+    beforeShaderCompile: vi.fn(),
+  });
+  const preset = { system: 'cliff-relic', type: 'd20' };
+  const own = (extra = {}) =>
+    ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'].map((t) => ({ appearance: look, system: 'cliff-relic', dsnType: t, ...extra }));
+  const layered = () => {
+    const labels = getShape('d20').values.map((_, i) => (i === 0 ? { kind: 'image', url: 'relic/1.webp' } : { kind: 'glyph', text: String(i + 1) }));
+    return { key: 'cliff-relic|d20|faces', labels };
+  };
+  const faceTextures = () => {
+    const result = {
+      texture: new THREE.DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2),
+      layers: Int16Array.from({ length: 20 }, (_, i) => (i === 0 ? 0 : -1)),
+      tint: new Uint8Array(20),
+    };
+    return { result, acquire: vi.fn(async () => result), release: vi.fn() };
+  };
+
+  test('acquireWarmup builds the very material (system program key) the first roll of that set uses', () => {
+    const instance = system();
+    const { renderer, box } = setup({
+      presetFor: (s, t) => (s === 'cliff-relic' ? { ...preset, type: t } : null),
+      systemFor: (id) => (id === 'cliff-relic' ? instance : null),
+      warmSpecs: () => own(),
+    });
+    const warm = box.acquireWarmup();
+    const d20 = warm.materials.find((m) => m.customProgramCacheKey().startsWith('sys:cliff-relic|relic|'));
+    expect(d20).toBeTruthy();
+    expect(instance.processMaterial).toHaveBeenCalled();
+    warm.release();
+    box.roll([{ type: 'd20', value: 7, appearance: look, system: 'cliff-relic', dsnType: 'd20' }]);
+    expect(dieGroups(renderer)[0].children[0].material).toBe(warm.materials.at(-1));
+    expect(warm.materials.at(-1).customProgramCacheKey()).toBe(d20.customProgramCacheKey());
+    box.clear();
+  });
+
+  test('without the own set (no resolver yet, or one that throws) it warms the plain look as before', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { box } = setup({
+      warmSpecs: () => {
+        throw new Error('resolver');
+      },
+    });
+    const warm = box.acquireWarmup(['d6', 'd20']);
+    expect(warm.materials).toHaveLength(2);
+    expect(warm.extras).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warm.release();
+    warn.mockRestore();
+  });
+
+  test('each warmed material keeps its fade clone, damage looks included', () => {
+    const { box } = setup({ warmSpecs: () => own() });
+    const fire = { body: { type: 'opaque', color: '#ff4000' } };
+    const warm = box.acquireWarmup(undefined, [fire, { appearance: look, system: 'standard', dsnType: 'd8' }]);
+    expect(warm.fades).toHaveLength(warm.materials.length);
+    for (const [i, f] of warm.fades.entries()) {
+      expect(f.transparent).toBe(true);
+      expect(f.customProgramCacheKey()).toBe(warm.materials[i].customProgramCacheKey());
+    }
+    const again = box.acquireWarmup(undefined, [fire]);
+    expect(again.fades[0]).toBe(warm.fades[0]); // kept, not a fresh clone
+    again.release();
+    warm.release();
+  });
+
+  test('a set with face layers: extras hold the layered material and its texture until invalidation; the roll reuses it', async () => {
+    const ft = faceTextures();
+    const faces = layered();
+    const { renderer, physics, box } = setup({ faceTextures: ft, warmSpecs: () => own({ faces }) });
+    const warm = box.acquireWarmup(['d20']);
+    expect(typeof warm.extras).toBe('function');
+    const meshes = await warm.extras();
+    expect(ft.acquire).toHaveBeenCalledWith(faces);
+    expect(meshes).toHaveLength(2); // the layered material and its kept fade
+    const [held, fade] = meshes.map((m) => m.material);
+    expect(held.defines.DICER_FACE_LAYERS).toBe('');
+    expect(fade.transparent).toBe(true);
+    warm.release();
+    const r = box.roll([{ type: 'd20', value: 1, appearance: look, system: 'cliff-relic', dsnType: 'd20', faces }]);
+    await flushMicrotasks();
+    physics.flush();
+    expect(dieGroups(renderer)[0].children[0].material).toBe(held);
+    box.clear();
+    await r.finished;
+    expect(ft.release).toHaveBeenCalledTimes(1); // the roll's own hold only
+    const dispose = vi.spyOn(held, 'dispose');
+    box.invalidateMaterials();
+    expect(ft.release).toHaveBeenCalledTimes(2);
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  test('a second warm-up of the same faces does not hold the texture twice', async () => {
+    const ft = faceTextures();
+    const faces = layered();
+    const { box } = setup({ faceTextures: ft, warmSpecs: () => own({ faces }) });
+    for (let i = 0; i < 2; i++) {
+      const warm = box.acquireWarmup(['d20']);
+      await warm.extras();
+      warm.release();
+    }
+    expect(ft.acquire).toHaveBeenCalledTimes(2);
+    expect(ft.release).toHaveBeenCalledTimes(1);
+    box.dispose();
+    expect(ft.release).toHaveBeenCalledTimes(2);
+  });
+
+  test('a set with a model: extras load and dress it for its system; presetModels off skips it', async () => {
+    const instance = { ...system(), id: 'irl' };
+    const model = { geometry: new THREE.BoxGeometry(1, 1, 1), material: new THREE.MeshStandardMaterial(), dress: vi.fn() };
+    const loadModel = vi.fn(async () => model);
+    const specs = own({ system: 'irl', model: 'modules/irl/d20.glb' }).map((s) => (s.dsnType === 'd20' ? s : { ...s, model: undefined }));
+    const { box } = setup({ loadModel, systemFor: (id) => (id === 'irl' ? instance : null), warmSpecs: () => specs });
+    const warm = box.acquireWarmup();
+    const meshes = await warm.extras();
+    expect(loadModel).toHaveBeenCalledWith('modules/irl/d20.glb', { radius: expect.any(Number) });
+    expect(model.dress).toHaveBeenCalledWith(model, expect.objectContaining({ systemInstance: instance, system: 'irl', dsnType: 'd20', type: 'd20' }));
+    expect(meshes.map((m) => m.material)).toEqual([model.material]);
+    warm.release();
+    const off = setup({ loadModel: vi.fn(), modelPresets: () => false, warmSpecs: () => specs });
+    const w2 = off.box.acquireWarmup();
+    expect(await w2.extras()).toEqual([]);
+    expect(off.box._loadModel).not.toHaveBeenCalled();
+    w2.release();
+  });
+
+  test('a failing face or model load warns and warms the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ft = { acquire: vi.fn(async () => Promise.reject(new Error('404'))), release: vi.fn() };
+    const { box } = setup({ faceTextures: ft, warmSpecs: () => own({ faces: layered() }) });
+    const warm = box.acquireWarmup(['d20']);
+    expect(await warm.extras()).toEqual([]);
+    expect(warn).toHaveBeenCalled();
+    warm.release();
+    warn.mockRestore();
+  });
+});
+
+describe('pets switched on mid-session (audit finding 6)', () => {
+  test('a roll starting while the pet layer compiles waits for it before its dice show', async () => {
+    let done;
+    const pending = new Promise((r) => (done = r));
+    let ready = pending;
+    const { renderer, physics, box } = setup({ petReady: () => ready });
+    const r = box.roll([{ type: 'd6', value: 3 }]);
+    physics.flush();
+    renderer.tick(16);
+    expect(renderer.isLooping).toBe(false);
+    expect(dieGroups(renderer).some((g) => g.visible)).toBe(false);
+    done();
+    ready = null;
+    await flushMicrotasks();
+    expect(renderer.isLooping).toBe(true);
+    renderer.tick(32);
+    expect(dieGroups(renderer).every((g) => g.visible)).toBe(true);
+    box.clear();
+    await r.finished;
+  });
+
+  test('a failed pet warm-up never holds the roll back, and no pending warm-up costs nothing', async () => {
+    const { renderer, physics, box } = setup({ petReady: () => Promise.reject(new Error('lost')) });
+    const r = box.roll([{ type: 'd6', value: 3 }]);
+    physics.flush();
+    await flushMicrotasks();
+    expect(renderer.isLooping).toBe(true);
+    box.clear();
+    await r.finished;
+    const plain = setup({ petReady: () => null });
+    const r2 = plain.box.roll([{ type: 'd6', value: 3 }]);
+    plain.physics.flush();
+    expect(plain.renderer.isLooping).toBe(true); // at once: nothing to wait for
+    plain.box.clear();
+    await r2.finished;
+  });
+});

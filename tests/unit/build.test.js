@@ -179,6 +179,10 @@ describe('build', () => {
     const gpuProbe = lazy.find((p) => /^dist\/gpu-probe-[A-Za-z0-9_-]{8}\.js$/.test(p));
     expect(gpuProbe).toBeTruthy();
     expect(readFileSync(gpuProbe, 'utf8')).toContain('dicer.probe.v2');
+    // a module dice set's face layers and models, and the editors' table warm-ups (src/render/warm-extras.js)
+    const warmExtras = lazy.find((p) => /^dist\/warm-extras-[A-Za-z0-9_-]{8}\.js$/.test(p));
+    expect(warmExtras).toBeTruthy();
+    expect(readFileSync('dist/dicer.js', 'utf8')).not.toContain('cannot warm up a dice set');
     expect(readFileSync('dist/dicer.js', 'utf8')).not.toContain('dicer.probe.v2');
     // lazy for real too: no world-start file names it
     for (const f of worldStartFiles().filter((p) => p.endsWith('.js')))
@@ -292,6 +296,7 @@ describe('build', () => {
         initiativeBatch,
         manualEntry,
         gpuProbe,
+        warmExtras,
         'dist/draco/draco_decoder.wasm',
         'dist/draco/draco_wasm_wrapper.js',
       ].sort(),

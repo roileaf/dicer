@@ -757,6 +757,25 @@ describe('the appearance editor', () => {
     await app.close();
   });
 
+  it('an edit compiles the working look on the table once edits pause (its own renderer warms nothing there)', async () => {
+    const _warmLook = vi.fn(async () => {});
+    globalThis.game.dice3d._warmLook = _warmLook;
+    const app = await open({ base: { id: 't', name: 'T', appearance: metal, perType: {}, rules: [] } });
+    _warmLook.mockClear();
+    await click(app, '[data-field="numbers.fill"][data-value="silver"]');
+    expect(_warmLook).not.toHaveBeenCalled(); // not on every keystroke
+    await vi.waitFor(() => expect(_warmLook).toHaveBeenCalled(), { timeout: 3000 });
+    const [theme, opts] = _warmLook.mock.calls.at(-1);
+    expect(theme.appearance.numbers.fill).toBe('silver');
+    expect(opts).toEqual({ idle: true }); // skipped while dice roll
+    await click(app, '[data-field="numbers.critIcon"][data-value="crown"]');
+    await app.close(); // a pending warm-up is dropped with the window
+    const calls = _warmLook.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 900));
+    expect(_warmLook).toHaveBeenCalledTimes(calls);
+    delete globalThis.game.dice3d._warmLook;
+  });
+
   it('the Throw button throws the working look (appearance + perType as edited) on the table', async () => {
     const _throwLook = vi.fn(async () => {});
     globalThis.game.dice3d._throwLook = _throwLook;

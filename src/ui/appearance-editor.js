@@ -9,6 +9,7 @@
  * stack, keeping the same preview canvas so the die keeps turning. The editor owns one thumbnailer
  * (one WebGL context) and disposes it on close.
  */
+import { createTableWarm } from './table-warm.js';
 import { DIE_TYPES, SOUND_MATERIALS, KNOWN_EFFECTS, BUILTIN_THEMES, normalizeTheme } from '../themes/themes.js';
 import { USER_SOUNDS } from '../audio/sound-names.js';
 import { LOOKS } from '../look/looks.js';
@@ -268,10 +269,12 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
     this.#extras = { soundMaterial: simple.soundMaterial, nat20: simple.nat20, nat1: simple.nat1, damage: simple.damage ?? {} };
     this.#onSave = typeof onSave === 'function' ? onSave : null;
     this.#scheduler = createPreviewScheduler((theme) => this.#renderPreview(theme), { delay: 80 });
+    this.#tableWarm = createTableWarm();
     this.#clean = this.#snapshot();
   }
 
   #clean = '';
+  #tableWarm = null; // the working look compiled on the table once edits pause (table-warm.js)
 
   #snapshot() {
     return JSON.stringify([this.#name, this.#forms, this.#extras]);
@@ -527,6 +530,8 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
   /** One debounced preview pass: the die shows the working theme. */
   #renderPreview(theme) {
     this.#preview?.update?.(theme, this.#dieType);
+    // the preview's own renderer warms nothing on the table: compile the look there for a Throw
+    this.#tableWarm?.schedule(theme);
     // Fire and forget: a slow or failing font (up to the layer's timeout) must not hold the
     // scheduler's one in-flight slot, or the preview would freeze meanwhile.
     void this.#checkFont(theme);
@@ -972,6 +977,7 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
     if (this.#fontsHook != null) globalThis.Hooks?.off?.('dicer.fontsChanged', this.#fontsHook);
     this.#fontsHook = null;
     this.#scheduler.cancel();
+    this.#tableWarm?.cancel();
     this.#stopPreview(); // nothing keeps drawing once the editor is closed
     this.#thumbs?.dispose();
     this.#thumbs = null;

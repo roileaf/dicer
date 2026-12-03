@@ -165,6 +165,8 @@ export class DiceBox {
     fonts = null,
     pet = null,
     onLayer = null,
+    warmSpecs = () => null,
+    petReady = () => null,
   }) {
     this._renderer = renderer;
     // onLayer(mine): told when "a roll of this user is on screen" changes (dice above windows).
@@ -202,6 +204,13 @@ export class DiceBox {
     // (systemId) -> the DiceSystem instance it was registered with, or null (api.js): its
     // material callbacks and dice events apply to that system's dice.
     this._systemFor = systemFor;
+    // () -> the own look per die type as a roll resolves it ({dsnType, appearance, system, faces,
+    // model}: main.js, resolve-looks), or null: acquireWarmup builds what the first roll uses
+    this._warmSpecs = warmSpecs;
+    this._warmHeld = new Map(); // layered material -> release (render/warm-extras.js)
+    // () -> a promise while the pet layer's programs compile (capped by main.js), else null:
+    // a roll starting meanwhile waits for it like an asset
+    this._petReady = petReady;
     // ({ material, surface, speed, other, dieKey, dieType }) per impact the playhead crosses (sound engine)
     this._onImpact = onImpact;
     this._getSurface = getSurface;
@@ -233,8 +242,8 @@ export class DiceBox {
     this._stageRect = null; // the stage in px, as getArea() gave it at the last onResize
     this._diePx = DIE_SIZE_PX;
     this._tick = (now) => {
-      this.#layer();
-      return this.#frame(now);
+      this._layer();
+      return this._frame(now);
     };
     this.onResize();
     renderer.onContextLost?.(() => this.clear());
@@ -243,7 +252,7 @@ export class DiceBox {
     this._firstFrameWaiters = [];
     this._armedFirstFrame = null;
     renderer.onFrameTime?.(() => {
-      if (this._firstFrameWaiters.length) this.#flushFirstFrames();
+      if (this._firstFrameWaiters.length) this._flushFirstFrames();
     });
     // A hidden tab gets no animation frames, so nothing could land: drop every roll.
     this._visibility = visibility ?? null;
@@ -276,7 +285,7 @@ export class DiceBox {
 
   /** The pet hook's alignFor (H-6: a replay moves the pets to the thrower's layout): the ids it aligned; never throws. */
   alignFor(list, area, paths) {
-    return this.#hookCall((h) => h.alignFor?.(list, area, paths));
+    return this._hookCall((h) => h.alignFor?.(list, area, paths));
   }
 
   /**
@@ -294,7 +303,7 @@ export class DiceBox {
     this._renderer.setArea(rect);
     // The pet layer's stage: die units, plus the px rect it measures Foundry's UI against.
     this._stage = { cx: 0, cz: 0, ...this._area, rect: this._stageRect };
-    this.#hookCall((h) => h.areaChanged?.(this._stage));
+    this._hookCall((h) => h.areaChanged?.(this._stage));
   }
 
   /**
@@ -302,7 +311,7 @@ export class DiceBox {
    * dice uses there.
    */
   dieArea(rect, n = 0) {
-    return this.#throwArea(rect, n)?.area ?? { cx: 0, cz: 0, ...this._area };
+    return this._throwArea(rect, n)?.area ?? { cx: 0, cz: 0, ...this._area };
   }
 
   /** Starts the render loop when it is stopped or held (a resting pet starts to move, a setting changed). */
@@ -315,7 +324,7 @@ export class DiceBox {
    * areaChanged: they concern pets of other users too), on `hook` or, without one, on the pet
    * hook now (a PetHook or the getter's answer). A throw warns once and is swallowed.
    */
-  #hookCall(fn, hook) {
+  _hookCall(fn, hook) {
     try {
       hook ??= typeof this._pet === 'function' ? this._pet() : this._pet;
       return hook ? fn(hook) : undefined;
@@ -331,7 +340,7 @@ export class DiceBox {
    * relative to the stage centre, grown around its centre until it holds `n` dice (P5-R6:
    * fitDieCapacity); null for none or a malformed rect (the stage is used).
    */
-  #throwArea(rect, n) {
+  _throwArea(rect, n) {
     const stage = this._stageRect;
     if (!rect || typeof rect !== 'object' || !stage) return null;
     const { left, top, width, height } = rect;
@@ -382,11 +391,11 @@ export class DiceBox {
     this._armedFirstFrame = typeof cb === 'function' ? cb : null;
   }
 
-  #waitFirstFrame(roll) {
+  _waitFirstFrame(roll) {
     if (roll.onFirstFrame) this._firstFrameWaiters.push(roll);
   }
 
-  #flushFirstFrames() {
+  _flushFirstFrames() {
     const waiters = this._firstFrameWaiters.splice(0);
     for (const roll of waiters) {
       const cb = roll.onFirstFrame;
@@ -476,16 +485,16 @@ export class DiceBox {
     if (specs) {
       try {
         const rollLook = normalizeAppearance(this._getAppearance());
-        const flags = this.#flags();
+        const flags = this._flags();
         roll.flags = flags;
         roll.id = ++this._rollSeq;
-        for (const spec of specs) roll.dice.push(this.#makeDie(spec, roll, flags, rollLook));
+        for (const spec of specs) roll.dice.push(this._makeDie(spec, roll, flags, rollLook));
         // Only this client's animation slows down (Task 8 reads it); fx exist on real dice only.
         roll.slowMotion = roll.dice.some((d) => d.fx?.some((f) => f?.slowMotion === true));
-        roll.assets = this.#acquireAssets(roll);
+        roll.assets = this._acquireAssets(roll);
         for (const die of roll.dice) this._renderer.scene.add(die.outer);
       } catch (err) {
-        this.#fail(roll, err);
+        this._fail(roll, err);
       }
     }
     return roll;
@@ -514,7 +523,7 @@ export class DiceBox {
       if (roll.free && !this.hand) this._freeWarned ||= !console.warn('dicer: free dice need the hand chunk');
       roll.keep = !!(record || source); // chunks the recording or the source still owns
       const n = roll.dice.length;
-      const thrown = this.#throwArea(
+      const thrown = this._throwArea(
         area,
         Math.max(n, Number.isFinite(capacityDice) ? capacityDice : 0),
       );
@@ -543,11 +552,11 @@ export class DiceBox {
       if (Array.isArray(launch)) req.launch = launch;
       let stream = source;
       if (source) {
-        roll.hook = this.#hookCall((h) => h);
+        roll.hook = this._hookCall((h) => h);
         roll.ids = source.obstacleIds;
       } else {
         // Resting pets of any user are obstacles for every throw; the hook is the one begin uses.
-        this.#hookCall((h) => {
+        this._hookCall((h) => {
           roll.hook = h;
           const o = h.obstaclesFor?.({
             spec: pet ?? null,
@@ -569,11 +578,11 @@ export class DiceBox {
       const recycle = (data) => roll.keep || this._physics.recycle(data);
       // Stall guards (R12): a worker that never answers must not keep a roll alive.
       roll.firstChunkTimer = setTimeout(
-        () => this.#fail(roll, new Error(`no physics chunk within ${FIRST_CHUNK_TIMEOUT_MS} ms`)),
+        () => this._fail(roll, new Error(`no physics chunk within ${FIRST_CHUNK_TIMEOUT_MS} ms`)),
         FIRST_CHUNK_TIMEOUT_MS,
       );
       roll.doneTimer = setTimeout(
-        () => this.#fail(roll, new Error(`physics not done within ${DONE_TIMEOUT_MS} ms`)),
+        () => this._fail(roll, new Error(`physics not done within ${DONE_TIMEOUT_MS} ms`)),
         DONE_TIMEOUT_MS,
       );
       stream.onChunk((chunk) => {
@@ -598,13 +607,13 @@ export class DiceBox {
             clearTimeout(roll.firstChunkTimer);
             // The loop starts only once there is a frame to draw (zero idle GPU work).
             if (!roll.assetsPending) {
-              this.#waitFirstFrame(roll);
+              this._waitFirstFrame(roll);
               this._renderer.startLoop(this._tick);
             }
           }
         } catch (err) {
           if (!pushed) recycle(chunk.data);
-          this.#fail(roll, err);
+          this._fail(roll, err);
         }
       });
       stream.done.then(
@@ -613,12 +622,12 @@ export class DiceBox {
           // Live hand throws: Playback read the final frame when the done chunk came in, so the
           // values are known now, seconds before this screen's dice land.
           if (!roll.removed) roll.resolveRead(this.hand?.values?.(roll) ?? null);
-          this.#armLandingTimer(roll, res?.settledStep);
+          this._armLandingTimer(roll, res?.settledStep);
         },
-        (err) => this.#fail(roll, err),
+        (err) => this._fail(roll, err),
       );
     } catch (err) {
-      this.#fail(roll, err);
+      this._fail(roll, err);
     }
     return result;
   }
@@ -626,7 +635,7 @@ export class DiceBox {
   /** Remove every die now and resolve every pending promise. */
   clear() {
     for (const roll of [...this._rolls, this._hold]) if (roll) this._finish(roll);
-    this.#effectsCall((e) => e.clear());
+    this._effectsCall((e) => e.clear());
     this._renderer.hide?.();
   }
 
@@ -634,12 +643,12 @@ export class DiceBox {
    * Gives a die of a live roll its own material (isolateMaterial: its own uniform copies), so a
    * die effect can write its fx uniforms without touching the dice that share its look.
    * Returns the die's uniforms, or null (a ghost, a model die, a fading or finished roll). The
-   * isolated material is freed with the die at #finish; the fade clones it.
+   * isolated material is freed with the die at _finish; the fade clones it.
    */
   isolate(die) {
     if (!die || die.ghost || die.model) return null;
     if (die.isolated) return die.isolated.userData.uniforms;
-    const roll = this.#rollOf(die);
+    const roll = this._rollOf(die);
     if (!roll || roll.phase === 'fading') return null;
     const base = die.inner?.material;
     if (!base?.userData?.uniforms) return null;
@@ -655,7 +664,7 @@ export class DiceBox {
    * a roll is never failed by its pet. A roll without a pet reaches it too (its landing: resting
    * pets react to elemental dice), but only a layer already loaded and hooked: nothing loads.
    */
-  #petCall(fn, roll) {
+  _petCall(fn, roll) {
     const hook = this._petHook;
     if (!hook) return undefined;
     if (roll ? roll.pet?.dead : this._petUpdateDead) return undefined;
@@ -679,18 +688,18 @@ export class DiceBox {
    */
   flareInside(target, opts) {
     const rolls = [...this._rolls].filter((r) => target != null && (r.id === target || r.messageId === target));
-    const flared = this.#effectsCall((e) => e.flare(rolls, opts)) === true;
+    const flared = this._effectsCall((e) => e.flare(rolls, opts)) === true;
     if (flared) this._renderer.startLoop(this._tick); // a lingering roll at rest has no loop running
     return flared;
   }
 
-  #rollOf(die) {
+  _rollOf(die) {
     for (const roll of this._rolls) if (roll.dice.includes(die)) return roll;
     return null;
   }
 
   /** Calls the effect layer; a throwing layer warns once and never fails a roll. */
-  #effectsCall(fn) {
+  _effectsCall(fn) {
     if (!this._effects) return undefined;
     try {
       return fn(this._effects);
@@ -709,10 +718,11 @@ export class DiceBox {
     if (typeof this._offFontReady === 'function') this._offFontReady();
     this._offFontReady = null;
     this.clear();
+    this._dropWarm();
     for (const g of this._geometries.values()) g.dispose();
     this._geoRefs.clear();
     this._idleGeo.clear();
-    for (const m of [...this._refs.keys()]) this.#disposeMaterial(m);
+    for (const m of [...this._refs.keys()]) this._disposeMaterial(m);
     this._idle.clear();
     this._geometries.clear();
     this._materials.clear();
@@ -728,13 +738,14 @@ export class DiceBox {
   invalidateMaterials({ replaceInFlight = false } = {}) {
     for (const m of this._materials.values()) this._refs.get(m).stale = true;
     this._materials.clear();
+    this._dropWarm();
     if (replaceInFlight) {
-      const flags = this.#flags();
-      for (const roll of [...this._rolls, this._hold]) if (roll) this.#rematerialize(roll, flags);
+      const flags = this._flags();
+      for (const roll of [...this._rolls, this._hold]) if (roll) this._rematerialize(roll, flags);
       this._renderer.requestFrame?.(); // P9-R18: resting dice changed look while held
     }
     for (const [m, entry] of [...this._refs])
-      if (entry.stale && entry.refs <= 0) this.#disposeMaterial(m);
+      if (entry.stale && entry.refs <= 0) this._disposeMaterial(m);
   }
 
   /**
@@ -757,7 +768,7 @@ export class DiceBox {
       if (!hit) continue;
       entry.stale = true;
       this._materials.delete(key);
-      if (entry.refs <= 0) this.#disposeMaterial(m);
+      if (entry.refs <= 0) this._disposeMaterial(m);
     }
   }
 
@@ -769,28 +780,65 @@ export class DiceBox {
    */
   acquireWarmup(types = WARMUP_TYPES, looks = null) {
     const appearance = normalizeAppearance(this._getAppearance());
-    const flags = this.#flags();
-    // `looks` (other appearances, e.g. damage themes): one d6 material each, since every die
-    // type of a look shares one program.
-    const materials = looks
-      ? [...new Set(looks.map((l) => this.#material(normalizeAppearance(l), flags, 'd6')))]
-      : [...new Set(types.map((t) => this.#material(appearance, flags, t)))];
-    for (const m of materials) this.#retain(m);
-    const geometry = this.#geometry('d20', appearance.edges.radius);
-    this.#retainGeometry(geometry);
+    const flags = this._flags();
+    // The own look as a roll resolves it (warmSpecs: resolve-looks per die type, with its module
+    // set's system, faces and model), so the warm-up builds the very material (and program key,
+    // `|sys:<id>|sc:<cacheString>`) the first roll uses. `looks` (other users' and damage looks):
+    // a plain appearance gives one d6 material (every die type of a look shares one program); a
+    // resolved die look ({appearance, system, dsnType, faces, model}) its own material.
+    let own = null;
+    if (!looks) {
+      try {
+        own = this._warmSpecs();
+      } catch (err) {
+        console.warn('dicer: cannot resolve the own dice look to warm up', err);
+      }
+    }
+    const specs = looks ?? types.map((type) => own?.find?.((s) => s?.dsnType === type) ?? { type, appearance });
+    const extras = [];
+    const materials = [...new Set(specs.map((s) => this._warmMaterial(s, flags, extras)))];
+    for (const m of materials) this._retain(m);
+    const geometry = this._geometry('d20', appearance.edges.radius);
+    this._retainGeometry(geometry);
     let released = false;
     return {
       materials,
-      // each material's kept fade clone (#keptFade), so the compiled fade program stays alive
-      fades: materials.map((m) => this.#keptFade(m)),
+      // each material's kept fade clone (_keptFade), so the compiled fade program stays alive
+      fades: materials.map((m) => this._keptFade(m)),
       geometry,
+      // the face layers and models of those looks (async: textures and models load first)
+      extras: extras.length ? () => import('../render/warm-extras.js').then((m) => m.warmExtras(this, extras, geometry)) : null,
       release: () => {
         if (released) return;
         released = true;
-        for (const m of materials) this.#release(m);
-        this.#releaseGeometry(geometry);
+        for (const m of materials) this._release(m);
+        this._releaseGeometry(geometry);
       },
     };
+  }
+
+  /**
+   * The material a warm-up entry's dice get, built as _makeDie builds it (shape, the look's own
+   * faces, the preset's system as source); a look with face layers or a model is queued in
+   * `extras` for warmExtras (render/warm-extras.js).
+   */
+  _warmMaterial(s, flags, extras) {
+    // a die spec (a Throw's) without a look of its own wears the own look, as a roll's does
+    if (!s?.appearance && !s?.dsnType && !s?.value) return this._material(normalizeAppearance(s), flags, 'd6');
+    const type = s.type ?? s.dsnType ?? 'd6';
+    const look = normalizeAppearance(s.appearance ?? this._getAppearance());
+    const faces = lookFacesFor(type, look, s.faces);
+    const model = typeof s.model === 'string' && s.model && modelRotationFor({ ...s, type, value: 1 }) ? s.model : null;
+    const shapeType = model || faces ? type : shapeTypeFor(type, look.shapes);
+    const source = typeof s.system === 'string' ? { system: s.system, dsnType: s.dsnType ?? null } : null;
+    if (model || needsLayers(faces)) extras.push({ type, look, faces, model, shapeType, source });
+    return this._material(look, flags, shapeType, undefined, faces, false, null, source);
+  }
+
+  /** Lets go of the layered materials warmExtras (render/warm-extras.js) held. */
+  _dropWarm() {
+    for (const release of this._warmHeld.values()) release();
+    this._warmHeld.clear();
   }
 
   /**
@@ -799,7 +847,7 @@ export class DiceBox {
    * the roll ends) recompiled the transparent program as the dice faded: a visible freeze on
    * resin dice with an inside. The kept clone is never drawn; it is disposed with its material.
    */
-  #keptFade(material) {
+  _keptFade(material) {
     const entry = this._refs.get(material);
     if (!entry) return cloneForFade(material);
     entry.fade ??= cloneForFade(material);
@@ -807,22 +855,22 @@ export class DiceBox {
   }
 
   /** Disposes a roll's fade clone, unless its material has none kept yet: then it is kept. */
-  #endFade(base, fade) {
+  _endFade(base, fade) {
     const entry = base && this._refs.get(base);
     if (entry && !entry.fade) entry.fade = fade;
     else fade.dispose();
   }
 
-  #flags() {
+  _flags() {
     return { ...DEFAULT_FLAGS, ...this._getFlags() };
   }
 
-  #retain(material) {
+  _retain(material) {
     this._refs.get(material).refs++;
     this._idle.delete(material);
   }
 
-  #release(material) {
+  _release(material) {
     const entry = this._refs.get(material);
     if (!entry) return;
     entry.refs--;
@@ -832,24 +880,24 @@ export class DiceBox {
       entry.stale = true;
     }
     if (entry.stale) {
-      this.#disposeMaterial(material);
+      this._disposeMaterial(material);
       return;
     }
     this._idle.add(material); // newest last
-    this.#trimIdle();
+    this._trimIdle();
   }
 
   /** Evicts and disposes the least recently used idle materials beyond IDLE_MATERIAL_CAP. */
-  #trimIdle() {
+  _trimIdle() {
     for (const material of this._idle) {
       if (this._idle.size <= IDLE_MATERIAL_CAP) return;
       const entry = this._refs.get(material);
       if (entry && this._materials.get(entry.key) === material) this._materials.delete(entry.key);
-      this.#disposeMaterial(material);
+      this._disposeMaterial(material);
     }
   }
 
-  #disposeMaterial(material) {
+  _disposeMaterial(material) {
     const entry = this._refs.get(material);
     try {
       entry?.releaseAtlas?.();
@@ -864,13 +912,13 @@ export class DiceBox {
   }
 
   /** Moves a roll's dice (and fade clones) onto materials built with `flags`. */
-  #rematerialize(roll, flags) {
+  _rematerialize(roll, flags) {
     roll.flags = flags;
     const old = roll.materials;
     roll.materials = new Set();
     roll.dice.forEach((die, i) => {
       if (die.model) return; // keeps the model's own material (and its fade clone)
-      const mat = this.#material(
+      const mat = this._material(
         die.appearance,
         flags,
         die.shapeType,
@@ -883,9 +931,9 @@ export class DiceBox {
       );
       if (!roll.materials.has(mat)) {
         roll.materials.add(mat);
-        this.#retain(mat);
+        this._retain(mat);
       }
-      const own = die.isolated ? this.#reisolate(die, mat) : mat;
+      const own = die.isolated ? this._reisolate(die, mat) : mat;
       if (roll.fades) {
         const prev = roll.fades[i];
         const fade = cloneForFade(own);
@@ -898,11 +946,11 @@ export class DiceBox {
         die.inner.material = own;
       }
     });
-    for (const m of old) this.#release(m);
+    for (const m of old) this._release(m);
   }
 
   /** A new isolated clone of `mat` for an isolated die, keeping the fx uniforms its effects hold. */
-  #reisolate(die, mat) {
+  _reisolate(die, mat) {
     const prev = die.isolated;
     const iso = isolateMaterial(mat);
     const was = prev.userData.uniforms;
@@ -914,7 +962,7 @@ export class DiceBox {
     return iso;
   }
 
-  #geometry(type, radius) {
+  _geometry(type, radius) {
     const key = `${type}|${radius}`;
     let geo = this._geometries.get(key);
     if (!geo) {
@@ -923,30 +971,30 @@ export class DiceBox {
       this._geometries.set(key, geo);
       this._geoRefs.set(geo, { refs: 0, key });
       this._idleGeo.add(geo);
-      this.#trimIdleGeometry(geo);
+      this._trimIdleGeometry(geo);
     }
     return geo;
   }
 
-  #retainGeometry(geo) {
+  _retainGeometry(geo) {
     const entry = this._geoRefs.get(geo);
     if (!entry) return;
     entry.refs++;
     this._idleGeo.delete(geo);
   }
 
-  #releaseGeometry(geo) {
+  _releaseGeometry(geo) {
     const entry = this._geoRefs.get(geo);
     if (!entry) return;
     entry.refs--;
     if (entry.refs > 0) return;
     this._idleGeo.delete(geo);
     this._idleGeo.add(geo); // newest last
-    this.#trimIdleGeometry();
+    this._trimIdleGeometry();
   }
 
   /** Disposes the least recently used idle geometries beyond IDLE_GEOMETRY_CAP (never `keep`). */
-  #trimIdleGeometry(keep) {
+  _trimIdleGeometry(keep) {
     for (const geo of this._idleGeo) {
       if (this._idleGeo.size <= IDLE_GEOMETRY_CAP) return;
       if (geo === keep) continue;
@@ -965,21 +1013,21 @@ export class DiceBox {
    *   of a non-standard system keys its own materials, so a standard die can neither suppress
    *   the announcement nor share a material a listener may change.
    */
-  #material(appearance, flags, type, variant, faces, ghost = false, faceTex = null, source = null, bodyTex = null) {
+  _material(appearance, flags, type, variant, faces, ghost = false, faceTex = null, source = null, bodyTex = null) {
     const layered = !ghost && faceTex?.texture ? faceTex : null;
     const layerKey = layered ? `|fl${faceTexId(layered)}` : '';
     // The body image, once loaded: part of the key (a die without it yet draws the plain body).
     const bt = !ghost && bodyTex?.texture ? bodyTex : null;
     const bodyKey = bt ? `|bi:${appearance.bodyImage?.src}` : '';
-    const found = ghost ? null : this.#presetOf(source, type);
+    const found = ghost ? null : this._presetOf(source, type);
     const custom = found && found.preset.system !== STANDARD_SYSTEM ? found.preset.system : null;
     const systemKey = custom ? `|sys:${custom}` : '';
     // an add-on's material hook (a look's `material`): never on a ghost, nor under the safe flags
     const addon = !ghost && !flags.safe && !custom && appearance.material ? MATERIALS.get(appearance.material) : null;
     const addonKey = addon ? `|am:${addon.key}` : ''; // key = cacheKey@revision: a re-registered hook never meets cached dice
-    const hooks = custom ? this.#materialHooks(custom, appearance) : null;
+    const hooks = custom ? this._materialHooks(custom, appearance) : null;
     const hookKey = hooks ? `|sc:${hooks.cacheString}` : '';
-    const font = this.#fontAtlas(ghost ? 'serif' : appearance.numbers?.font);
+    const font = this._fontAtlas(ghost ? 'serif' : appearance.numbers?.font);
     // The atlas actually used is part of the key: a serif stand-in is never reused once the
     // font is ready.
     const key = `${appearanceKey(appearance)}|${programKey(appearance, flags)}|${type}|${variant ?? ''}|${faces?.key ?? ''}|${ghost ? 1 : 0}${layerKey}${bodyKey}${systemKey}${hookKey}${addonKey}|atlas:${font.id}`;
@@ -1004,15 +1052,15 @@ export class DiceBox {
             : createDiceMaterial(appearance, font.atlas, shape, labels, flags);
       mat = build();
       if (hooks)
-        mat = this.#applySystem(mat, build, hooks, custom, found.dsnType, appearance, flags);
+        mat = this._applySystem(mat, build, hooks, custom, found.dsnType, appearance, flags);
       if (addon)
         chainShaderHook(mat, `mat:${addon.key}`, addon.key, addon.hook(type), (err) =>
-          this.#systemWarn(`material:${addon.cacheKey}`, 'material', 'a material callback threw; its dice use Dicer’s material', err),
+          this._systemWarn(`material:${addon.cacheKey}`, 'material', 'a material callback threw; its dice use Dicer’s material', err),
         );
       this._materials.set(key, mat);
       // A layered material lives only while rolls hold it: its texture is theirs.
       // The font layer keeps an evicted atlas's texture until this material lets go of it.
-      const releaseAtlas = font.id === 'serif' ? null : this.#holdAtlas(font.atlas);
+      const releaseAtlas = font.id === 'serif' ? null : this._holdAtlas(font.atlas);
       // fontId: the atlas it binds; standIn: the font it wanted when it drew with the serif.
       this._refs.set(mat, {
         refs: 0,
@@ -1038,7 +1086,7 @@ export class DiceBox {
    * { atlas, id, standIn? } for a numbers.font: the font layer's atlas when ready, else the serif
    * with standIn = the font (which is requested). Never throws.
    */
-  #fontAtlas(fontId) {
+  _fontAtlas(fontId) {
     const serif = { atlas: this._atlas, id: 'serif' };
     if (!fontId || fontId === 'serif' || !this._fonts) return serif;
     try {
@@ -1055,7 +1103,7 @@ export class DiceBox {
   }
 
   /** fonts.hold(atlas) -> release, or null (no hold support / a throwing layer). */
-  #holdAtlas(atlas) {
+  _holdAtlas(atlas) {
     try {
       const release = this._fonts?.hold?.(atlas);
       return typeof release === 'function' ? release : null;
@@ -1071,12 +1119,12 @@ export class DiceBox {
       const instance = this._systemFor(systemId);
       return instance && typeof instance === 'object' ? instance : null;
     } catch (err) {
-      this.#systemWarn(systemId, 'lookup', 'cannot look up the dice system', err);
+      this._systemWarn(systemId, 'lookup', 'cannot look up the dice system', err);
       return null;
     }
   }
 
-  #systemWarn(systemId, kind, message, err) {
+  _systemWarn(systemId, kind, message, err) {
     const id = `${systemId}|${kind}`;
     if (this._systemWarned.has(id)) return;
     this._systemWarned.add(id);
@@ -1088,13 +1136,13 @@ export class DiceBox {
    * (all three material callbacks), else null. A throwing getCacheString warns once and gives
    * null: its dice use the plain Dicer material.
    */
-  #materialHooks(systemId, appearance) {
+  _materialHooks(systemId, appearance) {
     const instance = this._systemOf(systemId);
     if (!instance || !MATERIAL_HOOKS.every((m) => typeof instance[m] === 'function')) return null;
     try {
       return { instance, cacheString: String(instance.getCacheString(appearance)) };
     } catch (err) {
-      this.#systemWarn(
+      this._systemWarn(
         systemId,
         'material',
         'a material callback threw; its dice use Dicer’s material',
@@ -1110,9 +1158,9 @@ export class DiceBox {
    * then processMaterial. If processMaterial throws, the material is replaced by a plain one
    * from `build` and the system warns once.
    */
-  #applySystem(mat, build, { instance, cacheString }, systemId, dsnType, appearance, flags) {
+  _applySystem(mat, build, { instance, cacheString }, systemId, dsnType, appearance, flags) {
     const failed = (err) =>
-      this.#systemWarn(
+      this._systemWarn(
         systemId,
         'material',
         'a material callback threw; its dice use Dicer’s material',
@@ -1139,18 +1187,18 @@ export class DiceBox {
   }
 
   /** Fires a dice event on a system instance; a throwing dispatch warns once per system. */
-  #fireEvent(die, type, event) {
+  _fireEvent(die, type, event) {
     const instance = die.systemInstance;
     if (typeof instance?.fire !== 'function') return;
     try {
       instance.fire(type, event);
     } catch (err) {
-      this.#systemWarn(die.system, 'event', 'a dice event listener threw', err);
+      this._systemWarn(die.system, 'event', 'a dice event listener threw', err);
     }
   }
 
   /** The registered preset of the die `source` describes, as { preset, dsnType }, or null. */
-  #presetOf(source, type) {
+  _presetOf(source, type) {
     if (typeof source?.system !== 'string') return null;
     try {
       const dsnType = source.dsnType ?? baseTypeOf(type);
@@ -1162,7 +1210,7 @@ export class DiceBox {
     }
   }
 
-  #makeDie(spec, roll, flags, rollLook) {
+  _makeDie(spec, roll, flags, rollLook) {
     const ghost = spec.ghost === true;
     // Themed ghost dice (the themedGhostDice setting, compat/ghost-look.js): a ghost wears the
     // look its `ghostLook` names, the roller's own dice, never one that depends on the roll. Only
@@ -1186,16 +1234,16 @@ export class DiceBox {
         : spec.type);
     const shape = getShape(shapeType);
     const faces = ghost ? undefined : own;
-    const geometry = this.#geometry(shapeType, appearance.edges.radius);
+    const geometry = this._geometry(shapeType, appearance.edges.radius);
     if (!roll.geometries.has(geometry)) {
       roll.geometries.add(geometry);
-      this.#retainGeometry(geometry);
+      this._retainGeometry(geometry);
     }
     // A ghost has no preset: nothing about its real look is announced.
     const system = ghost || typeof spec.system !== 'string' ? null : spec.system;
     const dsnType = typeof spec.dsnType === 'string' ? spec.dsnType : null;
     const source = system ? { system, dsnType } : null;
-    const material = this.#material(
+    const material = this._material(
       appearance,
       flags,
       shapeType,
@@ -1207,7 +1255,7 @@ export class DiceBox {
     );
     if (!roll.materials.has(material)) {
       roll.materials.add(material);
-      this.#retain(material);
+      this._retain(material);
     }
     const inner = new THREE.Mesh(geometry, material);
     const outer = new THREE.Group();
@@ -1238,7 +1286,7 @@ export class DiceBox {
       soundMaterial:
         typeof spec.soundMaterial === 'string' && spec.soundMaterial
           ? spec.soundMaterial
-          : soundMaterialOf(appearance, ghost ? null : this.#presetOf(source, spec.type)?.preset),
+          : soundMaterialOf(appearance, ghost ? null : this._presetOf(source, spec.type)?.preset),
       system,
       dsnType,
       // The system's DiceSystem instance (api.js), if any: it gets this die's dice events.
@@ -1273,8 +1321,11 @@ export class DiceBox {
    * arrives; one that fails, or arrives after the wait, leaves its die as it is (numbers for
    * a face, Dicer's own die for a model). Resolves once the roll stops waiting.
    */
-  #acquireAssets(roll) {
-    const loads = [...this.#faceLoads(roll), ...this.#modelLoads(roll), ...this.#bodyLoads(roll)];
+  _acquireAssets(roll) {
+    const loads = [...this._faceLoads(roll), ...this._modelLoads(roll), ...this._bodyLoads(roll)];
+    // pets just switched on: their programs compile first, or the roll's first pet frame compiles them
+    const pets = this._petReady();
+    if (pets) loads.push(Promise.resolve(pets).then(() => null, () => null));
     if (!loads.length) return Promise.resolve();
     roll.assetsPending = true;
     const deadline = new Promise((resolve) => {
@@ -1298,15 +1349,15 @@ export class DiceBox {
       if (roll.removed || !roll.assetsPending) return;
       roll.assetsPending = false;
       if (roll.received > 0) {
-        this.#waitFirstFrame(roll);
+        this._waitFirstFrame(roll);
         this._renderer.startLoop(this._tick);
       }
-      if (roll.settled) this.#armLandingTimer(roll, roll.settled.step);
+      if (roll.settled) this._armLandingTimer(roll, roll.settled.step);
     });
   }
 
   /** Face-layer loads, each resolving to a function that applies it (or null). Never rejects. */
-  #faceLoads(roll) {
+  _faceLoads(roll) {
     const ft = this._faceTextures;
     if (!ft) return [];
     // presetFaces off drops a preset's image faces, never the look's own (keys 'look|...').
@@ -1329,17 +1380,17 @@ export class DiceBox {
       } catch (err) {
         load = Promise.resolve(failed(err));
       }
-      return load.then((tex) => (tex?.texture ? () => this.#applyFaces(roll, faces, tex) : null));
+      return load.then((tex) => (tex?.texture ? () => this._applyFaces(roll, faces, tex) : null));
     });
   }
 
-  #applyFaces(roll, faces, tex) {
+  _applyFaces(roll, faces, tex) {
     for (const die of roll.dice) {
       if (die.ghost || die.model || die.faces?.key !== faces.key) continue;
       die.faceTex = tex;
       const { appearance, shapeType, variant } = die;
-      const mat = this.#material(appearance, roll.flags, shapeType, variant, die.faces, false, tex, die, die.bodyTex);
-      this.#swapMaterial(roll, die, mat);
+      const mat = this._material(appearance, roll.flags, shapeType, variant, die.faces, false, tex, die, die.bodyTex);
+      this._swapMaterial(roll, die, mat);
     }
   }
 
@@ -1347,7 +1398,7 @@ export class DiceBox {
    * Body-image loads (one per url, through the look-extras chunk), each resolving to a function
    * that applies it (or null). Never rejects. What is acquired is released when the roll finishes.
    */
-  #bodyLoads(roll) {
+  _bodyLoads(roll) {
     const urls = new Set();
     for (const die of roll.dice) if (!die.ghost && !die.model && die.appearance?.bodyImage) urls.add(die.appearance.bodyImage.src);
     if (!urls.size) return [];
@@ -1357,7 +1408,7 @@ export class DiceBox {
         .then((x) => x?.bodyImages && Promise.resolve(x.bodyImages.acquire(url)).then((tex) => {
           if (roll.removed) return void x.bodyImages.release(url); // finished meanwhile
           roll.bodyImages.push(url);
-          return tex?.texture ? () => this.#applyBody(roll, url, tex) : null;
+          return tex?.texture ? () => this._applyBody(roll, url, tex) : null;
         }))
         .catch((err) => {
           console.warn('dicer: cannot load a body image; the die keeps its plain body', err);
@@ -1366,18 +1417,18 @@ export class DiceBox {
     );
   }
 
-  #applyBody(roll, url, tex) {
+  _applyBody(roll, url, tex) {
     for (const die of roll.dice) {
       if (die.ghost || die.model || die.appearance?.bodyImage?.src !== url) continue;
       die.bodyTex = tex;
       const { appearance, shapeType, variant } = die;
-      const mat = this.#material(appearance, roll.flags, shapeType, variant, die.faces, false, die.faceTex, die, tex);
-      this.#swapMaterial(roll, die, mat);
+      const mat = this._material(appearance, roll.flags, shapeType, variant, die.faces, false, die.faceTex, die, tex);
+      this._swapMaterial(roll, die, mat);
     }
   }
 
   /** Model loads (one per url), each resolving to a function that applies it. Never rejects. */
-  #modelLoads(roll) {
+  _modelLoads(roll) {
     if (this._modelPresets() === false) return [];
     const byUrl = new Map();
     for (const die of roll.dice) {
@@ -1401,7 +1452,7 @@ export class DiceBox {
           } catch (err) {
             console.warn('dicer: a model-loaded listener threw', err);
           }
-          return () => this.#applyModel(roll, dice, model);
+          return () => this._applyModel(roll, dice, model);
         },
         (err) => {
           console.warn(`dicer: cannot load the die model ${url}; showing Dicer's die`, err);
@@ -1416,7 +1467,7 @@ export class DiceBox {
    * mesh, the model rotation premultiplied before the face-forcing one. The collider and the
    * shadow keep Dicer's shape.
    */
-  #applyModel(roll, dice, model) {
+  _applyModel(roll, dice, model) {
     for (const die of dice) {
       // A per-value rotation (dsn-orientation.js 'value'): the model's face for this die's value
       // on Dicer's; without it (no solver, an unknown value) the die keeps Dicer's own shape.
@@ -1442,23 +1493,23 @@ export class DiceBox {
         die.inner.quaternion.multiply(die.modelQuat);
       if (!roll.dice.some((d) => d.inner.material === old)) {
         roll.materials.delete(old);
-        this.#release(old);
+        this._release(old);
       }
     }
   }
 
   /** Moves a (not yet shown) die onto `mat`, releasing a material no die of the roll uses. */
-  #swapMaterial(roll, die, mat) {
+  _swapMaterial(roll, die, mat) {
     const old = die.inner.material;
     if (old === mat) return;
     if (!roll.materials.has(mat)) {
       roll.materials.add(mat);
-      this.#retain(mat);
+      this._retain(mat);
     }
     die.inner.material = mat;
     if (!roll.dice.some((d) => d.inner.material === old)) {
       roll.materials.delete(old);
-      this.#release(old);
+      this._release(old);
     }
   }
 
@@ -1475,7 +1526,7 @@ export class DiceBox {
         die.spawned = true;
         // No value yet: a die shows its result only once it has landed. Dice So Nice hands the die
         // itself (its add-ons dress it: irl-dice-packs' smoked glass): dice.mesh.
-        this.#fireEvent(die, DICE_EVENT.SPAWN, {
+        this._fireEvent(die, DICE_EVENT.SPAWN, {
           dice: Object.assign([{ type: die.dsnType ?? die.type }], { mesh: die.outer }),
           system: die.system,
         });
@@ -1485,15 +1536,15 @@ export class DiceBox {
       const follow = { position: die.outer.position, geometry: die.geometry };
       roll.shadows.push((die.shadow = this._renderer.sceneApi.shadowFor(follow, { pool: die.ghost || !this._lightPools() ? null : poolColor(die.appearance) })));
     }
-    if (roll.pet && !roll.revealed) this.#petBegin(roll);
+    if (roll.pet && !roll.revealed) this._petBegin(roll);
     roll.revealed = true;
   }
 
   /** Resolves the pet hook and tells it a roll with a pet has begun at its edge (hand: a free roll). */
-  #petBegin(roll) {
+  _petBegin(roll) {
     const pet = roll.pet;
     // The hook that answered obstaclesFor at throw time; resolved afresh only if there was none.
-    this._petHook = roll.hook ?? this.#hookCall((h) => h);
+    this._petHook = roll.hook ?? this._hookCall((h) => h);
     if (!this._petHook) {
       pet.dead = true;
       return;
@@ -1502,7 +1553,7 @@ export class DiceBox {
     pet.key = `${roll.id}`;
     pet.begun = true;
     const area = roll.record?.area ?? { cx: 0, cz: 0, ...this._area };
-    this.#petCall(
+    this._petCall(
       (h) =>
         h.begin(pet.key, {
           spec: pet.spec,
@@ -1520,7 +1571,7 @@ export class DiceBox {
    * Landing guard that needs no animation frames: once physics is done, the roll must land
    * within its playback duration (settledStep steps at the playback speed) plus a grace.
    */
-  #armLandingTimer(roll, settledStep) {
+  _armLandingTimer(roll, settledStep) {
     if (roll.removed || roll.phase !== 'playing') return;
     if (roll.assetsPending) {
       roll.settled = { step: settledStep }; // playback has not started: armed once it can
@@ -1535,12 +1586,12 @@ export class DiceBox {
     const play = roll.playback ? roll.playback.durationMs(steps) : steps * STEP_SECONDS * 1000;
     const ms = Math.ceil(play) + LANDING_GRACE_MS;
     roll.landingTimer = setTimeout(
-      () => this.#fail(roll, new Error(`dice did not land within ${ms} ms of physics done`)),
+      () => this._fail(roll, new Error(`dice did not land within ${ms} ms of physics done`)),
       ms,
     );
   }
 
-  #land(roll, now) {
+  _land(roll, now) {
     clearTimeout(roll.landingTimer);
     roll.phase = 'lingering';
     // The hand chunk counts the values and lights a hand-read d16's counted face (roll.glows).
@@ -1560,7 +1611,7 @@ export class DiceBox {
       z: d.outer.position.z,
       ...(!d.ghost && { appearance: d.appearance, damageType: d.damageType, petVolume: d.petVolume }),
     }));
-    this.#petCall((h) => h.landed(roll.pet?.key, dice), roll); // no key: a roll without a pet (or not begun)
+    this._petCall((h) => h.landed(roll.pet?.key, dice), roll); // no key: a roll without a pet (or not begun)
     this._fireResults(roll);
     this._fireFx(roll);
     roll.resolveLanded();
@@ -1578,8 +1629,8 @@ export class DiceBox {
       if (roll.removed) return;
       roll.phase = 'fading';
       roll.fadeStart = null;
-      this.#unglow(roll);
-      this.#petLeave(roll, FADE_MS);
+      this._unglow(roll);
+      this._petLeave(roll, FADE_MS);
       roll.fadeBases = roll.dice.map((die) => die.inner.material);
       roll.fades = roll.dice.map((die) => {
         const original = die.inner.material;
@@ -1591,7 +1642,7 @@ export class DiceBox {
   }
 
   /** Removes a d16 result glow still lit (roll.glows(now) is the hand chunk's: true once gone). */
-  #unglow(roll) {
+  _unglow(roll) {
     roll.glows?.(Infinity);
     roll.glows = null;
   }
@@ -1619,17 +1670,17 @@ export class DiceBox {
     if (pb?.resultsApplied) {
       pb.setSpeedRamp({ fromStep: pb.frames - 1 - RAMP_STEPS });
       clearTimeout(roll.landingTimer);
-      this.#armLandingTimer(roll, pb.frames - 1);
+      this._armLandingTimer(roll, pb.frames - 1);
     }
     return true;
   }
 
   /** Tells the pet its roll is going away in `msLeft` ms (0: at once), once. */
-  #petLeave(roll, msLeft) {
+  _petLeave(roll, msLeft) {
     const pet = roll.pet;
     if (!pet?.begun || pet.left) return;
     pet.left = true;
-    this.#petCall((h) => h.leave(pet.key, msLeft), roll);
+    this._petCall((h) => h.leave(pet.key, msLeft), roll);
   }
 
   /**
@@ -1651,7 +1702,7 @@ export class DiceBox {
           }
         }
       }
-      if (die.fx || die.trail > 1) this.#effectsCall((e) => e.play(die, die.fx));
+      if (die.fx || die.trail > 1) this._effectsCall((e) => e.play(die, die.fx));
     }
   }
 
@@ -1666,7 +1717,7 @@ export class DiceBox {
         .dice.push({ type: die.dsnType ?? die.type, value: die.value });
     }
     for (const { die, dice } of bySystem.values()) {
-      this.#fireEvent(die, DICE_EVENT.RESULT, { dice, system: die.system });
+      this._fireEvent(die, DICE_EVENT.RESULT, { dice, system: die.system });
     }
   }
 
@@ -1681,7 +1732,7 @@ export class DiceBox {
   }
 
   /** Tells onLayer when mineShown changed (once per frame: a boolean check, nothing else). */
-  #layer() {
+  _layer() {
     if (!this._onLayer) return;
     const mine = this.mineShown;
     if (mine === this._mineShown) return;
@@ -1693,7 +1744,7 @@ export class DiceBox {
     }
   }
 
-  #frame(now) {
+  _frame(now) {
     setDicerTime(now); // the shared uTime of add-on material hooks
     for (const roll of [...this._rolls]) {
       try {
@@ -1702,8 +1753,8 @@ export class DiceBox {
           const hadFrames = roll.received > 0;
           const state = roll.playback.update(now);
           if (hadFrames && !roll.revealed) this._reveal(roll);
-          if (state === 'playing') this.#impacts(roll, now);
-          if (state === 'landed') this.#land(roll, now);
+          if (state === 'playing') this._impacts(roll, now);
+          if (state === 'landed') this._land(roll, now);
         } else if (roll.phase === 'fading') {
           roll.fadeStart ??= now;
           const t = Math.min(1, (now - roll.fadeStart) / FADE_MS);
@@ -1711,14 +1762,14 @@ export class DiceBox {
           if (t >= 1) this._finish(roll);
         } else if (roll.glows?.(now)) roll.glows = null;
       } catch (err) {
-        this.#fail(roll, err);
+        this._fail(roll, err);
       }
     }
     // Effects outlive their roll (a burst may still be settling): the loop runs while they do.
-    const effects = this.#effectsCall((e) => e.update(now)) === true;
+    const effects = this._effectsCall((e) => e.update(now)) === true;
     // A pet outlives its roll too (it walks off): the loop runs while it moves.
-    this._petHook ??= this.#hookCall((h) => h); // a held rest or wake() before any roll began
-    const petState = this.#petCall((h) => h.update(now));
+    this._petHook ??= this._hookCall((h) => h); // a held rest or wake() before any roll began
+    const petState = this._petCall((h) => h.update(now));
     const pet = petState === true;
     const petRest = petState === 'rest'; // pets shown, nothing moving: hold, no rAF
     // A roll still waiting for its assets draws nothing: it restarts the loop when they are in.
@@ -1743,8 +1794,8 @@ export class DiceBox {
   }
 
   /** Runs the trail flight hook, then hands the impacts the playhead just crossed to onImpact; a sound never fails a roll. */
-  #impacts(roll, now) {
-    this.#effectsCall((e) => e.flight(roll, now));
+  _impacts(roll, now) {
+    this._effectsCall((e) => e.flight(roll, now));
     let events;
     try {
       events = roll.playback.takeEvents();
@@ -1764,12 +1815,12 @@ export class DiceBox {
           const id = roll.ids?.[-3 - other];
           // its look and damage type: an elemental die sets the pet off instead (pets.js hit)
           const die = { appearance: d.appearance, damageType: d.damageType, ghost: d.ghost, type: d.shapeType, petVolume: d.petVolume };
-          if (id !== undefined) this.#hookCall((h) => h.hit?.(id, { speed, position, dieKey, die }), roll.hook);
+          if (id !== undefined) this._hookCall((h) => h.hit?.(id, { speed, position, dieKey, die }), roll.hook);
           continue;
         }
         // a die hitting the roll area's wall: a pet on the tray's rim beside it wobbles (pets.js wall)
-        if (other === -2 && this._petHook) this.#hookCall((h) => h.wall?.(position, speed), this._petHook);
-        this.#effectsCall((e) => e.impact?.({ position, speed, surface, dieKey }));
+        if (other === -2 && this._petHook) this._hookCall((h) => h.wall?.(position, speed), this._petHook);
+        this._effectsCall((e) => e.impact?.({ position, speed, surface, dieKey }));
         this._onImpact({
           material: d.soundMaterial,
           surface,
@@ -1784,7 +1835,7 @@ export class DiceBox {
     }
   }
 
-  #fail(roll, err) {
+  _fail(roll, err) {
     if (roll.removed) return;
     console.error('dicer: roll failed', err);
     this._finish(roll);
@@ -1796,28 +1847,28 @@ export class DiceBox {
     roll.removed = true;
     this._rolls.delete(roll);
     if (this._hold === roll) this._hold = null;
-    this.#layer(); // the loop may stop on this frame: no later tick would lower the dice and tray
-    this.#unglow(roll);
+    this._layer(); // the loop may stop on this frame: no later tick would lower the dice and tray
+    this._unglow(roll);
     clearTimeout(roll.timer);
     clearTimeout(roll.firstChunkTimer);
     clearTimeout(roll.doneTimer);
     clearTimeout(roll.landingTimer);
     clearTimeout(roll.assetTimer);
     if (roll.pet?.begun) {
-      this.#petLeave(roll, 0);
-      this.#petCall((h) => h.end(roll.pet.key), roll);
+      this._petLeave(roll, 0);
+      this._petCall((h) => h.end(roll.pet.key), roll);
     }
     const scene = this._renderer.scene;
     for (const die of roll.dice) {
       scene.remove(die.outer);
-      this.#effectsCall((e) => e.releaseDie(die));
+      this._effectsCall((e) => e.releaseDie(die));
       if (die.isolated) {
         die.isolated.dispose(); // its textures are the shared material's: not disposed here
         die.isolated = null;
       }
       if (!die.spawned) continue;
       die.spawned = false;
-      this.#fireEvent(die, DICE_EVENT.DESPAWN, {
+      this._fireEvent(die, DICE_EVENT.DESPAWN, {
         dice: [{ type: die.dsnType ?? die.type }],
         system: die.system,
       });
@@ -1826,11 +1877,11 @@ export class DiceBox {
     // P9-R18: a roll removed while the loop holds (outside a frame) must not stay drawn: the next
     // frame redraws without it, or hides when nothing is left.
     this._renderer.requestFrame?.();
-    (roll.fades ?? []).forEach((m, i) => this.#endFade(roll.fadeBases?.[i], m));
+    (roll.fades ?? []).forEach((m, i) => this._endFade(roll.fadeBases?.[i], m));
     roll.fades = null;
     roll.fadeBases = null;
-    for (const m of roll.materials) this.#release(m);
-    for (const g of roll.geometries) this.#releaseGeometry(g);
+    for (const m of roll.materials) this._release(m);
+    for (const g of roll.geometries) this._releaseGeometry(g);
     roll.geometries.clear();
     roll.materials.clear();
     for (const faces of roll.faceSets ?? []) {

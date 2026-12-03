@@ -20,7 +20,7 @@ import {
 import { createFontAtlases, createFontWorker } from './fonts/font-atlas.js';
 import { createQualityController } from './render/quality-controller.js';
 import { createWarmup, createAppearanceRewarm } from './render/warmup.js';
-import { userWarmupLooks } from './render/user-looks.js';
+import { userWarmupLooks, warmEntry, WARMUP_TERMS } from './render/user-looks.js';
 import { DiceBox } from './throw/dice-box.js';
 import { planThrow } from './throw/throw-planner.js';
 import { createMessageGate } from './foundry/message-gate.js';
@@ -80,6 +80,8 @@ let dice3d = null; // game.dice3d, once activate() made it
 let soundEngine = null; // impact and result sounds; its synth is a lazy chunk
 let effectLayer = null; // trigger effects; its library is a lazy chunk
 let petDeps = null; // what the lazy pet chunk's layer is made from
+let petWarm = null; // the pet layer's warm-up while it compiles: the next roll waits for it
+const PET_WARM_WAIT_MS = 1500;
 let tray = null; // this screen's dice tray (the lazy tray chunk), once loaded
 let trayDeps = null; // what it is made from (activate sets them)
 let trayEditing = false; // the Dice tray window is open (the tray shows while it is)
@@ -395,6 +397,9 @@ let userLooks = () => [];
 let moreLooks = () => [];
 let lookResolver = null;
 let ownLook = null; // this user's own look for a die of `faces` faces (the typed-in dice window)
+/** This user's dice per die type as a roll resolves them (module set, faces, model): what the warm-up builds. */
+let ownSpecs = () => null;
+let lookWarm = null; // the editors' table warm-up (render/warm-extras.js createLookWarm), once asked for
 
 const warmUp = createWarmup({
   getBox: () => diceBox,
@@ -888,7 +893,10 @@ Hooks.once('ready', async () => {
         getTier: () => quality.config,
         getSetting,
         playSound: (sound) => soundEngine?.result(sound),
-        warm: (objects) => renderer.warmObjects(objects),
+        warm: (objects) => {
+          const p = (petWarm = renderer.warmObjects(objects).finally(() => petWarm === p && (petWarm = null)));
+          return p;
+        },
         wake: () => box?.wake(),
         activeRolls: () => box?.activeRolls ?? 0,
         holding: () => box?.holding, // H-8: pets hold still while dice are held
@@ -921,6 +929,8 @@ Hooks.once('ready', async () => {
         pet: () => getPets() ?? (preloadPetsNow(), null),
         fonts: fontAtlases,
         onLayer: layerDice,
+        warmSpecs: () => ownSpecs(),
+        petReady: () => petWarm && Promise.race([petWarm, new Promise((r) => setTimeout(r, PET_WARM_WAIT_MS))]),
       });
       return box;
     },
@@ -956,7 +966,9 @@ Hooks.once('ready', async () => {
       // a user's own look for a die: no message, roll, actor or damage theme
       const userLook = (id, term) => resolver.decorate(null, null, id)(term, null, 0)?.appearance;
       ownLook = (faces) => userLook(game.user?.id, { faces, options: {} });
-      userLooks = () => userWarmupLooks({ users: game.users?.contents ?? [], viewerId: game.user?.id, lookOf: userLook });
+      const userDie = (id, term) => resolver.decorate(null, null, id)(term, null, 0);
+      ownSpecs = () => WARMUP_TERMS.map((term) => userDie(game.user?.id, term));
+      userLooks = () => userWarmupLooks({ users: game.users?.contents ?? [], viewerId: game.user?.id, lookOf: (id, term) => warmEntry(userDie(id, term)) });
       const ghostDecorateFor = createGhostDecorate({ getSetting, lookOf: userLook });
       const plan = (roll, opts) => planThrow(roll, { shapeFor: resolver.shapeFor, ...opts });
       // Trigger effects ride the same decorator, which the gate and showForRoll call for real
@@ -1050,6 +1062,9 @@ Hooks.once('ready', async () => {
         getFonts: () => fontAtlases,
         getTier: () => quality?.tier,
         getQualityDrops: () => quality?.drops ?? [],
+        // the editors' looks on the table (the lazy warm-extras chunk keeps one coalescing queue)
+        warmLooks: (specs) =>
+          (lookWarm ??= import('./render/warm-extras.js').then((m) => m.createLookWarm({ getBox: () => diceBox, getRenderer: () => diceRenderer }))).then((warm) => warm(specs)),
       });
       dice3d = api;
       game.dice3d = api;
@@ -1092,6 +1107,7 @@ Hooks.once('ready', async () => {
     appearanceRewarm.dispose();
     clearTimeout(otherLookTimer);
     userLooks = () => [];
+    ownSpecs = () => null;
     lookResolver = null;
     if (updateUserHook !== null) Hooks.off('updateUser', updateUserHook);
     updateUserHook = null;

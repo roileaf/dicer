@@ -1,4 +1,4 @@
-import { createDice3dApi, createDebugCounters, materialReadyNotifier, recipientsOf } from '../../src/api/dice3d.js';
+import { createDice3dApi, createDebugCounters, materialReadyNotifier, recipientsOf, WARM_WAIT_MS } from '../../src/api/dice3d.js';
 import { getShape } from '../../src/core/dice-shapes.js';
 import { planThrow } from '../../src/throw/throw-planner.js';
 import { createRegistry } from '../../src/compat/registry.js';
@@ -1171,6 +1171,59 @@ describe('_throwLook', () => {
     a._throwLook({ id: 'user.u.plain', appearance: theme.appearance });
     expect(registry.presetFor).not.toHaveBeenCalled();
     for (const s of diceBox.roll.mock.calls[0][0]) expect('system' in s).toBe(false);
+  });
+
+  describe('its programs compile on the table first (audit finding 2)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    test('waits for the warm-up of the very dice it throws, then throws them', async () => {
+      let done;
+      const warmLooks = vi.fn(() => new Promise((r) => (done = r)));
+      const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], warmLooks });
+      const p = a._throwLook(theme);
+      expect(warmLooks).toHaveBeenCalledTimes(1);
+      const specs = warmLooks.mock.calls[0][0];
+      expect(specs.map((s) => s.type)).toEqual(TYPES);
+      await Promise.resolve();
+      expect(diceBox.roll).not.toHaveBeenCalled();
+      done();
+      await vi.waitFor(() => expect(diceBox.roll).toHaveBeenCalledTimes(1));
+      expect(diceBox.roll.mock.calls[0][0]).toBe(specs);
+      diceBox.rolls[0].resolve();
+      await p;
+    });
+
+    test(`a slow compile holds the throw back ${WARM_WAIT_MS} ms at most; a failed one not at all`, async () => {
+      vi.useFakeTimers();
+      const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], warmLooks: () => new Promise(() => {}) });
+      const p = a._throwLook(theme);
+      await vi.advanceTimersByTimeAsync(WARM_WAIT_MS - 1);
+      expect(diceBox.roll).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(diceBox.roll).toHaveBeenCalledTimes(1);
+      diceBox.rolls[0].resolve();
+      await p;
+      const b = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], warmLooks: () => Promise.reject(new Error('lost')) });
+      b._throwLook(theme);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(diceBox.roll).toHaveBeenCalledTimes(2);
+    });
+
+    test('_warmLook compiles a theme (a module set with its presets) and skips while dice roll when idle', async () => {
+      const registry = { presetFor: vi.fn((sys, type) => (sys === 'trs' && type === 'd20' ? { modelFile: 'm/d20.glb' } : null)) };
+      const warmLooks = vi.fn(async () => {});
+      const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry, warmLooks });
+      expect(Object.keys(a)).not.toContain('_warmLook');
+      await a._warmLook({ kind: 'system', key: 'trs', appearance: theme.appearance });
+      const by = Object.fromEntries(warmLooks.mock.calls[0][0].map((s) => [s.type, s]));
+      expect(by.d20).toMatchObject({ system: 'trs', dsnType: 'd20', model: 'm/d20.glb' });
+      diceBox.rolls.push({}); // a roll in flight
+      await a._warmLook(theme, { idle: true });
+      expect(warmLooks).toHaveBeenCalledTimes(1);
+      await a._warmLook(theme);
+      expect(warmLooks).toHaveBeenCalledTimes(2);
+      expect(diceBox.roll).not.toHaveBeenCalled();
+    });
   });
 
   test("is a preview: thrown with mine 'always', above the window it came from", () => {

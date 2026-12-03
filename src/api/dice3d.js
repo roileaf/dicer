@@ -18,6 +18,10 @@ import { loadHand, handNow } from '../hand/hand-loader.js';
 import { gpuName } from '../render/gpu-name.js';
 
 const STANDARD_SYSTEM = 'standard';
+/** The dice the editor and browser Throw buttons throw (and their warm-ups compile). */
+const THROW_TYPES = ['d2', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20'];
+/** The longest a Throw waits for its look's programs to compile on the table. */
+export const WARM_WAIT_MS = 1500;
 /** The gate and showForRoll hooks enableDebugMode logs. */
 const DEBUG_HOOKS = ['diceSoNiceMessageProcessed', 'diceSoNiceRollStart', 'diceSoNiceRollComplete'];
 
@@ -186,6 +190,8 @@ export function createDice3dApi({
   getGpu = () => readGpu(renderer),
   importBench = () => import('../bench/dicer-adapter.js'),
   onHand,
+  // (specs) -> a promise once the table compiled those dice's programs, or null (main.js: warmUp.looks)
+  warmLooks = () => null,
 }) {
   const warned = new Set();
   /** A malformed third-party call logs one warning per member, never throws. */
@@ -194,6 +200,23 @@ export function createDice3dApi({
     warned.add(name);
     console.warn(`dicer: game.dice3d.${name} ignored a malformed call`, detail);
   };
+
+  /**
+   * One die spec per type with a theme's look (the editor and browser Throw buttons): a module
+   * dice set (a theme browser system entry), or a theme imported from one (its `system`), brings
+   * the preset's faces and model, as a roll with that look gets them (resolve-looks.js).
+   */
+  const lookSpecs = (theme, types, face) =>
+    types.map((type) => {
+      const values = getShape(type).values;
+      const spec = { type, value: face ?? values[Math.floor(Math.random() * values.length)] };
+      const appearance = theme?.perType?.[type] ?? theme?.appearance;
+      if (appearance) spec.appearance = appearance;
+      const system = theme?.kind === 'system' ? theme.key : theme?.system;
+      const preset = typeof system === 'string' && system && registry.presetFor?.(system, type);
+      if (preset) Object.assign(spec, { system, dsnType: type, faces: facesFor(preset), model: preset.modelUrl ?? preset.modelFile });
+      return spec;
+    });
 
   /**
    * One local die for a preview: a d100 shows as a d10, an unknown type as a d20, and the value
@@ -1048,29 +1071,34 @@ export function createDice3dApi({
      * `user`: whose pet comes (the pet window's Preview: the player a GM is setting the pet for).
      */
     _throwLook: {
-      value(theme, types = ['d2', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20'], face, user = me()) {
+      value(theme, types = THROW_TYPES, face, user = me()) {
         try {
-          const specs = types.map((type) => {
-            const values = getShape(type).values;
-            const spec = { type, value: face ?? values[Math.floor(Math.random() * values.length)] };
-            const appearance = theme?.perType?.[type] ?? theme?.appearance;
-            if (appearance) spec.appearance = appearance;
-            // A module dice set (a theme browser system entry), or a theme imported from one (its
-            // `system`): the preset's faces and model, as a roll with that look gets them (resolve-looks.js).
-            const system = theme?.kind === 'system' ? theme.key : theme?.system;
-            const preset = typeof system === 'string' && system && registry.presetFor?.(system, type);
-            if (preset)
-              Object.assign(spec, { system, dsnType: type, faces: facesFor(preset), model: preset.modelUrl ?? preset.modelFile });
-            return spec;
-          });
+          const specs = lookSpecs(theme, types, face);
           const pet = petFor({ user, view: 'real', getSetting });
           // A preview: above the editor or browser window it came from, whatever diceAboveWindows says.
-          return diceBox.roll(specs, previewOpts(pet ? { pet } : undefined)).landed;
+          const go = () => diceBox.roll(specs, previewOpts(pet ? { pet } : undefined)).landed;
+          // Its programs compile first (a look whose program changed froze the canvas twice for
+          // ~240 ms, a cold module set 200-600 ms), but a slow compile never holds the throw back
+          // more than WARM_WAIT_MS.
+          const ready = warmLooks(specs);
+          if (!ready) return go();
+          return Promise.race([Promise.resolve(ready).catch(() => {}), new Promise((r) => setTimeout(r, WARM_WAIT_MS))])
+            .then(go)
+            .catch((err) => warnOnce('_throwLook', err));
         } catch (err) {
           warnOnce('_throwLook', err);
           return Promise.resolve();
         }
       },
+    },
+    /**
+     * Local only: compiles a theme's programs on the table ahead of a Throw (the appearance
+     * editor's preview debounce, a theme browser entry whose details opened). `idle`: skipped
+     * while dice roll. Resolves when compiled (or failed); never throws.
+     */
+    _warmLook: {
+      value: (theme, { idle = false } = {}) =>
+        idle && diceBox.activeRolls > 0 ? Promise.resolve() : Promise.resolve().then(() => warmLooks(lookSpecs(theme, THROW_TYPES))).catch(() => {}),
     },
     /** What the damage map editor needs: DSN colorset names, DSN damage defaults, a theme resolver. */
     _damageContext: {

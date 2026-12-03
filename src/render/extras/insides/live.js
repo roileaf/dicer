@@ -146,7 +146,7 @@ export const insideMotion = {
   },
 
   /**
-   * DiceBox.#frame's one call per shown roll: isolates and steps every die of `roll` whose look
+   * DiceBox._frame's one call per shown roll: isolates and steps every die of `roll` whose look
    * wants motion (and whose material carries the motion uniforms), with
    * factor = restFactor(now - roll.landedAt). True while any such die still moves (factor > 0),
    * so a lingering roll keeps the loop running until its insides come to rest.
