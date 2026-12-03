@@ -18,6 +18,7 @@ import {
 import { DIE_TYPES, findTheme, readThemeList } from '../themes/themes.js';
 import { setRules } from '../effects/rules.js';
 import { createThumbnailer } from '../themes/thumbnailer.js';
+import { thumbStore } from '../themes/thumb-store.js';
 import { lookFromModels as modelLookOf } from '../themes/model-colours.js';
 import { damageTypeList } from './damage-map-form.js';
 import { BROWSER_TABS, STUBS, inAll, loadStub, tabEntries } from '../api/addon-registry.js';
@@ -482,6 +483,10 @@ export function matchesQuery(entry, query) {
 
 /** How long typing pauses before the gallery filters (ms): 300 cards are not drawn per key. */
 const SEARCH_DELAY = 150;
+// Thumbnails asked for at once (#loadThumbnails), and the longest wait for the first word on which
+// cards are on screen before the asking starts anyway.
+const THUMB_ASKS = 3;
+const FIRST_SIGHT_MS = 100;
 
 let instance = null;
 
@@ -536,6 +541,7 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   #thumbs = null;
   #preview = null; // the live turning die of the detail panel (thumbnailer.preview)
   #token = 0;
+  #observer = null; // the IntersectionObserver telling which cards are on screen (#watchCards)
   #modules = null; // module dice entries, read from the registry once per render
 
   get #isGM() {
@@ -867,7 +873,8 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     } catch {
       atlas = null;
     }
-    if (atlas) this.#thumbs = createThumbnailer({ atlas, fonts, size: 256 });
+    // the page's thumbnail store: a reopened browser (or a reloaded page) shows them at once
+    if (atlas) this.#thumbs = createThumbnailer({ atlas, fonts, size: 256, store: thumbStore() });
     return this.#thumbs;
   }
 
@@ -933,19 +940,90 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const thumbs = this.#thumbnailer();
     if (!thumbs) return;
-    // The selected theme first, so the detail preview fills in at once.
-    const first = (card) => (card.dataset.theme === this.#selected ? 0 : 1);
-    const order = [...cards].sort((x, y) => first(x) - first(y));
-    for (const card of order) {
+    const pending = new Map(); // theme id -> theme, in card order
+    for (const card of cards) {
       const id = card.dataset.theme;
       const theme = themes.get(id);
       if (!theme || theme.stub || this.#urls.has(id)) continue;
-      const url = await thumbs.thumbnail(theme, 'd20').catch(() => null);
-      if (token !== this.#token || this.#thumbs !== thumbs) return;
-      if (!url) continue;
-      this.#urls.set(id, url);
-      this.#show(id, url);
+      // one made already (this page, any browser): shown now, in the same task
+      const url = thumbs.cached?.(theme, 'd20');
+      if (!url) pending.set(id, theme);
+      else {
+        this.#urls.set(id, url);
+        this.#show(id, url);
+      }
     }
+    if (!pending.size) return;
+    const live = () => token === this.#token && this.#thumbs === thumbs;
+    // The cards on screen first (the selected one before them, so the detail preview fills in at
+    // once), then the rest; each pick looks again, so a card scrolled into view goes next.
+    const seen = await this.#watchCards(cards);
+    if (!live()) return;
+    const next = () => {
+      if (pending.has(this.#selected)) return this.#selected;
+      for (const id of pending.keys()) if (seen.has(id)) return id;
+      return pending.keys().next().value;
+    };
+    const worker = async () => {
+      while (pending.size && live()) {
+        const id = next();
+        const theme = pending.get(id);
+        pending.delete(id);
+        const url = await thumbs.thumbnail(theme, 'd20').catch(() => null);
+        if (!live()) return;
+        if (!url) continue;
+        this.#urls.set(id, url);
+        this.#show(id, url);
+      }
+    };
+    // a few asks in flight: images already stored come in together, and the next die draws while
+    // one encodes (the thumbnailer still draws one at a time)
+    await Promise.all(Array.from({ length: THUMB_ASKS }, worker));
+    if (token === this.#token) this.#unwatch();
+  }
+
+  /**
+   * The ids of the cards on screen, kept up to date by an IntersectionObserver on the grid until
+   * the next load or close; resolves once the first answer is in (at most a frame or so). Without
+   * an IntersectionObserver every card counts as on screen.
+   */
+  #watchCards(cards) {
+    this.#unwatch();
+    const seen = new Set();
+    const Observer = globalThis.IntersectionObserver;
+    if (typeof Observer !== 'function') {
+      for (const card of cards) seen.add(card.dataset.theme);
+      return Promise.resolve(seen);
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(seen), FIRST_SIGHT_MS);
+      const grid = this.element.querySelector('.dicer-theme-grid');
+      try {
+        this.#observer = new Observer(
+          (entries) => {
+            for (const e of entries) {
+              const id = e.target?.dataset?.theme;
+              if (!id) continue;
+              if (e.isIntersecting) seen.add(id);
+              else seen.delete(id);
+            }
+            clearTimeout(timer);
+            resolve(seen);
+          },
+          { root: grid ?? null, rootMargin: '128px' },
+        );
+        for (const card of cards) this.#observer.observe(card);
+      } catch {
+        for (const card of cards) seen.add(card.dataset.theme);
+        clearTimeout(timer);
+        resolve(seen);
+      }
+    });
+  }
+
+  #unwatch() {
+    this.#observer?.disconnect();
+    this.#observer = null;
   }
 
   static #themeOf(app, target) {
@@ -1111,7 +1189,7 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   #openEditor(options) {
     const onSave = (id) => {
       this.#selected = id;
-      this.#urls.clear(); // an edited theme keeps its id: make its thumbnail again
+      this.#urls.delete(id); // an edited theme keeps its id: make its thumbnail again (its look is a new key)
       this.render();
     };
     return import('./appearance-editor.js').then((m) => m.openAppearanceEditor({ ...options, onSave }));
@@ -1195,9 +1273,10 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     clearTimeout(this.#searchTimer);
     this.#searchTimer = null;
     this.#stopPreview(); // nothing keeps drawing once the browser is closed
-    this.#thumbs?.dispose();
+    this.#unwatch();
+    this.#thumbs?.dispose(); // gives its WebGL context back; the store keeps the thumbnails' URLs
     this.#thumbs = null;
-    this.#urls.clear(); // the thumbnailer revoked its URLs
+    this.#urls.clear();
     return super.close(options);
   }
 }
@@ -1218,7 +1297,7 @@ export function bagThumbnail(theme, dieType = 'd20') {
       context = null;
     }
     if (!context?.atlas) return Promise.resolve(null);
-    bagThumbs = createThumbnailer({ atlas: context.atlas, fonts: context.fonts ?? null, size: 128 });
+    bagThumbs = createThumbnailer({ atlas: context.atlas, fonts: context.fonts ?? null, size: 128, store: thumbStore() });
   }
   return bagThumbs.thumbnail(theme, dieType).catch(() => null);
 }

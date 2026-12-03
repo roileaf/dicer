@@ -213,16 +213,21 @@ test("a theme imported from a module dice set (theme.system) is drawn on that se
   t.dispose();
 });
 
-test('materials and geometry are disposed after each render', async () => {
+test('materials and geometry are disposed after each render (one material per program is kept until dispose)', async () => {
   const mat = vi.spyOn(THREE.MeshPhysicalMaterial.prototype, 'dispose');
   const geo = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
   const { t } = make();
   await t.thumbnail(theme(), 'd20');
-  expect(mat).toHaveBeenCalled();
   expect(geo).toHaveBeenCalled();
+  // the first material of its program is kept (its compiled program stays alive) ...
+  expect(mat).not.toHaveBeenCalled();
+  // ... the next of the same program is freed at once
+  await t.thumbnail(theme(), 'd6');
+  expect(mat).toHaveBeenCalledTimes(1);
+  t.dispose();
+  expect(mat).toHaveBeenCalledTimes(2);
   mat.mockRestore();
   geo.mockRestore();
-  t.dispose();
 });
 
 test('dispose revokes every URL and disposes the renderer; later calls resolve null', async () => {

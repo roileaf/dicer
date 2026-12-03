@@ -1,6 +1,7 @@
 // Offscreen theme thumbnails (P5-D5, P5-D6): one small WebGLRenderer renders one die per theme,
-// one at a time, each in its own idle slice, and the result is cached for the session as an
-// object URL. Lazy: lives in the theme-browser chunk. It never touches the live dice canvas.
+// one at a time, each in its own idle slice, and the result is cached as an object URL (for the
+// thumbnailer's life, or in a shared thumb-store.js store for the page's and on disk). Lazy: lives
+// in the theme-browser chunk. It never touches the live dice canvas.
 import * as THREE from 'three';
 import { buildScene } from '../render/scene.js';
 import { configureRenderer } from '../render/renderer.js';
@@ -16,6 +17,7 @@ import { createTurntable } from './turntable.js';
 import { lookFacesFor, FATE_FACES, facesFor, atlasGlyphTest } from '../compat/faces.js';
 import { createFaceTextures } from '../render/face-textures.js';
 import { modelRotationFor } from '../compat/dsn-orientation.js';
+import { compileGuarded } from '../render/compile-guard.js';
 
 const ENV_RESOLUTION = 128;
 // A DiceSystem's material callbacks (DiceBox MATERIAL_HOOKS): all three, or none apply.
@@ -25,6 +27,14 @@ const SHOWN = { d4: 4, d6: 6, d8: 8, d10: 9, d12: 12, d14: 14, d16: 16, d20: 20,
 const FOV = 26;
 const VIEW_DISTANCE = 4.6;
 const VIEW_ANGLE = THREE.MathUtils.degToRad(52);
+// Materials kept (never drawn) after their thumbnail so three keeps their compiled program for the
+// next look that shares it (DiceBox's #keptFade trick): the least recently used past this goes.
+const KEPT_PROGRAMS = 16;
+// While dice roll on the table, a thumbnail waits this long before it looks again.
+const ROLL_WAIT_MS = 250;
+// The Dice So Nice dice events a preview fires on a module set's DiceSystem (DiceBox DICE_EVENT).
+const SPAWN = 0;
+const DESPAWN = 4;
 
 const defaultIdle = (cb) =>
   typeof globalThis.requestIdleCallback === 'function'
@@ -51,6 +61,13 @@ function frameCamera(cam, restY) {
   cam.lookAt(target);
 }
 
+// A preview die has no outer group: insideMotion reads the outer turn as none.
+const REST = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
+// insideMotion's box: a preview's material is its own, so it is the die's isolated one already.
+const MOTION_BOX = { isolate: (die) => die?.inner?.material?.userData?.uniforms ?? null };
+/** A resin look with an inside: the look-extras chunk may move it (live.js insideMotion.wants). */
+const mayMove = (look) => look?.body?.type === 'resin' && !!look.interior?.type && look.interior.type !== 'none' && look.interior.motion !== false;
+
 const TMP = new THREE.Quaternion();
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -61,6 +78,25 @@ function poseQuaternion({ yaw, pitch, tilt }, out) {
   out.premultiply(TMP.setFromAxisAngle(AXIS_Z, tilt));
   out.premultiply(TMP.setFromAxisAngle(AXIS_X, pitch));
   return out;
+}
+
+/** Dice rolling on the table (a thumbnail then waits: it would steal their frames). */
+function defaultRolling() {
+  try {
+    return (globalThis.game?.dice3d?._debug?.activeRolls ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** The key three keeps a material's program under, near enough (its own key, type and blending). */
+function programKeyOf(material) {
+  try {
+    const own = typeof material.customProgramCacheKey === 'function' ? material.customProgramCacheKey() : '';
+    return `${material.type}|${material.transparent}|${own}`;
+  } catch {
+    return null;
+  }
 }
 
 function canvasToBlob(canvas) {
@@ -85,6 +121,11 @@ function canvasToBlob(canvas) {
  * @param {{get: Function, request: Function}} [o.fonts] the font layer (fonts/font-atlas.js): the
  *   atlas of a look's numbers.font. A thumbnail waits for its font (the layer times out); a live
  *   preview draws with the serif until the font is ready, then rebuilds its die.
+ * @param {object|null} [o.store] a shared thumbnail store (thumb-store.js): its URLs outlive this
+ *   thumbnailer and its images are kept on disk; without one the URLs are revoked on dispose
+ * @param {() => boolean} [o.rolling] dice rolling on the table: thumbnails wait
+ * @param {(cb: Function) => void} [o.rollWait] how long a thumbnail waits before it looks again
+ * @param {() => boolean} [o.insideMotion] the client's living-insides setting (the preview's)
  */
 export function createThumbnailer({
   atlas,
@@ -109,6 +150,16 @@ export function createThumbnailer({
   showPresetFaces = () => {
     try {
       return globalThis.game?.settings?.get('dicer', 'presetFaces') !== false;
+    } catch {
+      return true;
+    }
+  },
+  store = null,
+  rolling = defaultRolling,
+  rollWait = (cb) => setTimeout(cb, ROLL_WAIT_MS),
+  insideMotion = () => {
+    try {
+      return globalThis.game?.settings?.get('dicer', 'insideMotion') !== false;
     } catch {
       return true;
     }
@@ -175,6 +226,16 @@ export function createThumbnailer({
       failed(err);
     }
     return material;
+  }
+  /** Fires a dice event on a preview's DiceSystem; a throwing listener warns once per system. */
+  function fireEvent(s, type, event) {
+    try {
+      s.inst.fire(type, event);
+    } catch (err) {
+      if (systemWarned.has(`event:${s.id}`)) return;
+      systemWarned.add(`event:${s.id}`);
+      warn(`dicer: dice system "${s.id}": a dice event listener threw in a preview`, err);
+    }
   }
   /** Whether a Dice So Nice system's own material callbacks dress this theme (withSystem): then they win, as in DiceBox. */
   const usesSystem = (theme) => {
@@ -251,14 +312,40 @@ export function createThumbnailer({
       sceneApi = createScene();
       sceneApi.setEnvironment(renderer, { resolution: ENV_RESOLUTION });
       camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 20);
-      flags = flagsFor(TIERS.medium, { interiors: true, engraving: true, glow: true });
+      flags = flagsFor(TIERS.medium, { interiors: true, engraving: true, glow: true, insideMotion: insideMotion() });
     } catch (err) {
       fail(err?.message ?? String(err));
       teardown();
     }
   }
 
+  // program key -> a material kept for it (KEPT_PROGRAMS), least recently used first
+  const kept = new Map();
+  /**
+   * Frees a material of ours: its label texture now, the material itself only when a kept one
+   * already holds its program (else it is kept instead, never drawn, until KEPT_PROGRAMS pushes it
+   * out), so the next look sharing the program draws without compiling it again.
+   */
+  function retire(material) {
+    material.userData?.uniforms?.uLabels?.value?.dispose();
+    const key = broken || disposed ? null : programKeyOf(material);
+    if (key && kept.has(key)) {
+      const held = kept.get(key);
+      kept.delete(key);
+      kept.set(key, held);
+    }
+    if (!key || kept.has(key)) return material.dispose();
+    kept.set(key, material);
+    while (kept.size > KEPT_PROGRAMS) {
+      const [old, m] = kept.entries().next().value;
+      kept.delete(old);
+      m.dispose();
+    }
+  }
+
   function teardown() {
+    for (const m of kept.values()) m.dispose();
+    kept.clear();
     try {
       if (canvas && onLost) canvas.removeEventListener?.('webglcontextlost', onLost);
       sceneApi?.dispose();
@@ -376,6 +463,12 @@ export function createThumbnailer({
     }
   }
 
+  /**
+   * Draws one die and snapshots the canvas. Resolves {blob} (the PNG encode still pending) as soon
+   * as the frame is copied, so the next thumbnail may draw while this one encodes. A program no
+   * kept material holds yet is compiled first with compileAsync (off the main thread where the
+   * browser can), before the die joins the shared scene.
+   */
   async function renderLook(appearance, dieType, dieAtlas, tex, body = null, model = null, theme = null) {
     const shapeType = model?.shapeType ?? shapeTypeOf(dieType, appearance);
     const shape = getShape(shapeType);
@@ -389,34 +482,38 @@ export function createThumbnailer({
       ? model.material
       : withAddon(withSystem(createDiceMaterial(appearance, dieAtlas, shape, labels, flags, tex?.texture ? tex : null, body?.texture ? body : null), theme, dieType, appearance), theme, dieType, appearance);
     const ours = !model;
-    const freeMaterial = () => {
-      if (!ours) return;
-      material.userData?.uniforms?.uLabels?.value?.dispose();
-      material.dispose();
-    };
     const releaseAtlas = holdAtlas(dieAtlas);
     // The geometry is acquired only once the material exists; anything after it that throws
     // gives it back.
     const held = acquireGeometry(shape, shapeType, appearance);
     const geometry = model ? model.geometry : held.geometry;
     let mesh;
-    let shadow;
+    let shadow = null;
+    let added = false;
     try {
       mesh = new THREE.Mesh(geometry, material);
       const face = shape.values.indexOf(SHOWN[shapeType] ?? shape.values[shape.values.length - 1]);
       mesh.quaternion.copy(restingQuaternion(shape, Math.max(0, face)));
       if (model) mesh.quaternion.multiply(model.quat);
       mesh.position.y = -minY(geometry, mesh.quaternion);
+      if (ours && typeof rnd.compileAsync === 'function' && !kept.has(programKeyOf(material))) {
+        frameCamera(cam, mesh.position.y);
+        // a private stage: a preview frame drawn while this compiles never shows this die
+        const stage = new THREE.Scene();
+        stage.add(mesh);
+        try {
+          await compileGuarded(rnd, stage, cam, api.scene);
+        } catch {
+          // a slow or failed compile: the render below compiles it (a lost context fails there)
+        } finally {
+          stage.remove(mesh);
+        }
+        if (disposed || broken) throw new Error('thumbnailer closed');
+      }
       shadow = api.shadowFor({ position: mesh.position, geometry: held.geometry });
-    } catch (err) {
-      freeMaterial();
-      releaseAtlas();
-      held.release();
-      throw err;
-    }
-    api.scene.add(mesh);
-    busy = true;
-    try {
+      api.scene.add(mesh);
+      added = true;
+      busy = true;
       frameCamera(cam, mesh.position.y);
       if (curSize !== size) {
         rnd.setSize(size, size, false);
@@ -427,64 +524,125 @@ export function createThumbnailer({
       // (a dressed model too: a Dice So Nice system keys its program anew once its callback has run)
       if (Object.hasOwn(material, 'onBeforeRender') || model?.dressed) rnd.render(api.scene, cam);
       rnd.render(api.scene, cam);
-      return await canvasToBlob(cvs);
+      // toBlob and convertToBlob copy the canvas at once: the canvas is free again from here
+      return { blob: canvasToBlob(cvs) };
     } finally {
       busy = false;
-      api.scene.remove(mesh);
-      api.releaseShadow(shadow);
-      freeMaterial();
+      if (added) api.scene.remove(mesh);
+      if (shadow) api.releaseShadow(shadow);
+      if (ours) retire(material);
       releaseAtlas();
       held.release();
     }
   }
 
-  /** standIn: the serif drew a look whose font cannot be used; such an image is not cached. */
+  /** Waits while dice roll on the table (a thumbnail would steal their frames). */
+  async function quietTable() {
+    for (;;) {
+      let busyTable = false;
+      try {
+        busyTable = !!rolling();
+      } catch {
+        busyTable = false;
+      }
+      if (!busyTable || disposed || broken) return;
+      await new Promise((resolve) => rollWait(resolve));
+    }
+  }
+
+  /**
+   * Draws a thumbnail in its idle slice (the render chain waits for this) and resolves
+   * {done: Promise<url|null>}: the image once encoded. standIn: the serif drew a look whose font
+   * cannot be used; such an image is not cached.
+   */
   async function job(theme, dieType, key, dieAtlas = atlas, standIn = false) {
     await new Promise((resolve) => idle(resolve));
+    await quietTable();
     if (disposed || broken) return null;
     if (!renderer) init();
     if (!renderer || broken) return null;
+    const failed = (err) => {
+      if (!disposed) warn(`dicer: theme thumbnail failed (${err?.message ?? err})`);
+      return null;
+    };
+    let shot;
     try {
-      const blob = await renderOne(theme, dieType, dieAtlas);
+      shot = await renderOne(theme, dieType, dieAtlas);
+    } catch (err) {
+      return failed(err);
+    }
+    const done = Promise.resolve(shot.blob).then((blob) => {
       if (disposed) return null;
       if (broken) return null; // context lost mid-render: the image is not trustworthy
       const url = URL.createObjectURL(blob);
       if (standIn) loose.add(url);
+      else if (store) store.set(key, url, blob);
       else cache.set(key, url);
       return url;
-    } catch (err) {
-      if (disposed) return null;
-      warn(`dicer: theme thumbnail failed (${err?.message ?? err})`);
-      return null;
+    }, failed);
+    return { done };
+  }
+
+  /** A module system's own settings for a die type (they dress its surface): part of the key. */
+  const settingsTag = (id, dieType) => {
+    if (!id) return '';
+    try {
+      const s = systemFor(id)?.getSettingsByDiceType?.(dieType);
+      return s && typeof s === 'object' ? JSON.stringify(s) : '';
+    } catch {
+      return '';
     }
+  };
+
+  /** A thumbnail's cache key: its look, die type, size, model, preset faces and module system. */
+  function keyOf(theme, dieType, appearance) {
+    // a module system draws its own surface (withSystem): its thumbnail is its own
+    const sys = systemIdOf(theme) ?? '';
+    return `${appearanceKey(appearance)}|${dieType}|${size}|${theme?.models?.[dieType] ?? ''}|${presetFacesOf(theme, dieType)?.key ?? ''}|${sys}|${settingsTag(sys, dieType)}`;
+  }
+
+  /** The URL of a thumbnail already made (here, or in the shared store's memory), else null. */
+  function cached(theme, dieType = 'd20') {
+    const appearance = theme?.perType?.[dieType] ?? theme?.appearance;
+    if (disposed || broken || !appearance) return null;
+    const key = keyOf(theme, dieType, appearance);
+    return cache.get(key) ?? store?.get(key) ?? null;
   }
 
   function thumbnail(theme, dieType = 'd20') {
     if (disposed || broken) return Promise.resolve(null);
     const appearance = theme?.perType?.[dieType] ?? theme?.appearance;
     if (!appearance) return Promise.resolve(null);
-    // a module system draws its own surface (withSystem): its thumbnail is its own
-    const sys = systemIdOf(theme) ?? '';
-    const key = `${appearanceKey(appearance)}|${dieType}|${size}|${theme?.models?.[dieType] ?? ''}|${presetFacesOf(theme, dieType)?.key ?? ''}|${sys}`;
+    const key = keyOf(theme, dieType, appearance);
     if (cache.has(key)) return Promise.resolve(cache.get(key));
+    const stored = store?.get(key);
+    if (stored) return Promise.resolve(stored);
     if (inflight.has(key)) return inflight.get(key);
     const fontId = fontOf(appearance);
     // A look with another font waits for it before joining the render chain, so a slow font
-    // never holds up other thumbnails.
+    // never holds up other thumbnails. The chain moves on once a thumbnail is drawn; its
+    // encoding finishes outside it.
     const enqueue = (dieAtlas, standIn) => {
       const r = chain.then(() => job(theme, dieType, key, dieAtlas, standIn));
       chain = r.catch(() => null);
-      return r;
+      return r.then((s) => s?.done ?? null);
     };
     // A look needing the look-extras chunk waits for it too; a failed chunk draws the fallback
     // as a stand-in that is not cached.
     const wantsExtras = !getLookExtras() && needsLookExtras(normalizeAppearance(appearance));
-    const p =
+    const render = () =>
       isSerif(fontId) && !wantsExtras
         ? enqueue(atlas, false)
         : Promise.all([awaitAtlas(fontId), wantsExtras ? requestLookExtras() : true]).then(([a, x]) =>
             disposed ? null : enqueue(a, (a === atlas && !isSerif(fontId)) || !x),
           );
+    // a shared store's image from an earlier session draws nothing
+    const p = store
+      ? store
+          .load(key)
+          .catch(() => null)
+          .then((url) => url ?? (disposed || broken ? null : render()))
+      : render();
     inflight.set(key, p);
     const done = () => inflight.delete(key);
     p.then(done, done);
@@ -587,6 +745,10 @@ export function createThumbnailer({
 
     const free = () => {
       if (!res) return;
+      if (res.spawned) fireEvent(res.spawned, DESPAWN, { dice: [{ type: res.spawned.type }], system: res.spawned.id });
+      // a module set's spawn hook may have dressed the die in its own copy (irl-dice-packs' glass)
+      const worn = res.mesh.material;
+      if (worn && worn !== res.material) for (const m of [worn].flat()) m?.dispose?.();
       if (!res.shared) {
         res.material.userData?.uniforms?.uLabels?.value?.dispose();
         res.material.dispose();
@@ -624,7 +786,9 @@ export function createThumbnailer({
           redraw();
         });
       }
-      const extrasWait = !getLookExtras() && needsLookExtras(normalizeAppearance(appearance));
+      const look = normalizeAppearance(appearance);
+      // a moving inside needs the chunk too (its motion uniforms): until then it draws still
+      const extrasWait = !getLookExtras() && (needsLookExtras(look) || (!still && mayMove(look)));
       if (extrasWait) {
         // the fallback look stands in: rebuild the die once the chunk is ready
         requestLookExtras().then((m) => {
@@ -663,11 +827,34 @@ export function createThumbnailer({
         y: mesh.position.y,
         standIn: !dieAtlas,
         extrasWait,
+        motion: mdl ? null : motionFor(look, mesh),
+        spawned: null,
       };
+      spawn(res);
       return true;
     }
 
-    function frame() {
+    /**
+     * The living inside of the die, as a one-die roll the look-extras chunk's insideMotion steps
+     * as DiceBox does a real roll's (DiceBox.#frame); null when the look's inside does not move,
+     * under reduced motion (the preview stays still) or before the chunk has landed.
+     */
+    function motionFor(look, mesh) {
+      const motion = getLookExtras()?.insideMotion;
+      if (still || !motion?.wants(look, flags)) return null;
+      return { dice: [{ appearance: look, outer: { quaternion: REST }, inner: mesh }], flags, phase: 'playing' };
+    }
+
+    /** A module set's DiceSystem sees the die appear, as on a roll (DiceBox._reveal): its add-ons dress it. */
+    function spawn(r) {
+      const id = systemIdOf(theme);
+      const inst = id ? systemFor(id) : null;
+      if (typeof inst?.fire !== 'function') return;
+      r.spawned = { inst, id, type: dieType };
+      fireEvent(r.spawned, SPAWN, { dice: Object.assign([{ type: dieType }], { mesh: r.mesh }), system: id });
+    }
+
+    function frame(ts) {
       if (stopped || busy) return;
       try {
         if (!res && !build()) return;
@@ -679,6 +866,8 @@ export function createThumbnailer({
           curSize = px;
         }
         res.mesh.quaternion.copy(poseQuaternion(turn.pose(), q)).multiply(res.baseQ);
+        // the inside moves on with the loop's clock (a redraw between ticks draws it where it is)
+        if (ts !== undefined && res.motion) getLookExtras()?.insideMotion.frame(MOTION_BOX, res.motion, ts);
         const shadow = api.shadowFor({ position: res.mesh.position, geometry: res.geometry });
         api.scene.add(res.mesh);
         try {
@@ -705,7 +894,7 @@ export function createThumbnailer({
       last = ts;
       setDicerTime(ts); // the shared uTime of add-on material hooks
       turn.update(dt);
-      frame();
+      frame(ts);
       if (!stopped) handle = raf(tick);
     }
 
@@ -814,5 +1003,5 @@ export function createThumbnailer({
     teardown();
   }
 
-  return { thumbnail, preview, dispose };
+  return { thumbnail, cached, preview, dispose };
 }
