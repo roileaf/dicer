@@ -43,16 +43,26 @@ test("natural colours: the spec colour is null (the pet chunk fills the kind's o
   expect(petFor({ user: u, view: 'real', getSetting: on }).color).toBeNull();
 });
 
-test('a junk flag falls back to a mimic in the user colour', () => {
-  expect(petFor({ user: user({ kind: 'hydra', color: 'red' }), view: 'real', getSetting: on })).toMatchObject({ kind: 'mimic', color: '#112233' });
+const fallback = (id) => readPet({ id, color: '#112233', getFlag: () => undefined }).kind;
+
+test("a junk flag falls back to the user's own pet in the user colour", () => {
+  expect(petFor({ user: user({ kind: 'hydra', color: 'red' }), view: 'real', getSetting: on })).toMatchObject({ kind: fallback('u1'), color: '#112233' });
 });
 
-test('a missing flag is a mimic in the user colour', () => {
-  expect(readPet(user(undefined))).toEqual({ kind: 'mimic', color: '#112233', natural: false });
+test('a missing flag picks a pet from the user id: never none, the same every time, and not everyone the same', () => {
+  const kinds = Array.from({ length: 40 }, (_, i) => fallback(`user${i}x9Qa`));
+  for (const k of kinds) expect(PET_KINDS.slice(1)).toContain(k);
+  expect(new Set(kinds).size).toBeGreaterThan(8);
+  expect(fallback('abc123')).toBe(fallback('abc123'));
+  expect(readPet(user(undefined))).toEqual({ kind: fallback('u1'), color: '#112233', natural: false });
+});
+
+test('no user id: a mimic', () => {
+  expect(readPet({ getFlag: () => undefined }).kind).toBe('mimic');
 });
 
 test('a user with no colour gets the default gold', () => {
-  expect(readPet({ id: 'u', getFlag: () => undefined })).toEqual({ kind: 'mimic', color: '#c9a227', natural: false });
+  expect(readPet({ id: 'u', getFlag: () => undefined })).toEqual({ kind: fallback('u'), color: '#c9a227', natural: false });
   expect(readPet(user(null, null)).color).toBe('#c9a227');
 });
 

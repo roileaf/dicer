@@ -2,6 +2,8 @@
 
 ## 1.5.10 (unreleased)
 
+- **Everyone starts with a different pet.** A player who has not picked a pet gets one chosen from their user, instead of everyone starting as a mimic. It stays the same on every screen and from one session to the next, and picking a pet in **My pet** replaces it.
+- **Pets are seen angled by default.** **Pet view** now starts on **Angled**, which shows their faces and bodies. A view you already picked is kept.
 - **Fixed: d20s sometimes came to rest on an edge.** About one lone d20 throw in seven froze balanced on an edge or tilted, so the result was hard to read or looked like a different number. Only dice thrown by hand were nudged off an edge; now every throw is.
 - **Fixed: the typed-in dice window ran off the screen.** With many dice to type in, the lower dice and the Submit button were out of reach. The window now fits the screen and scrolls.
 - **Fixed: Auto quality put fast GPUs on Low.** On an Apple M1 Max, Dicer's quick speed test picked **Low**, yet rolls on **High** ran at a steady 60 fps. The test now waits until the page is idle rather than running while the world loads. It also lets the GPU warm up first and ignores a stray slow frame. It no longer trusts a GPU timer that reads far slower than the real time. Its result is kept per GPU, browser version and Dicer version, so updating either one tests again. It runs on the next three loads and keeps the middle result. Results from older versions are discarded, so everyone is tested once more.

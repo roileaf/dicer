@@ -435,7 +435,7 @@ export function registerSettings({
     [
       'petView',
       String,
-      'top',
+      'angled',
       {
         choices: Object.fromEntries(['top', 'angled', 'front'].map((v) => [v, t(`petView.Choices.${v}`)])),
         onChange: onPetStayChange,

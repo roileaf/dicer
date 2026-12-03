@@ -3,7 +3,11 @@ export const PET_KINDS = Object.freeze(['none', 'mimic', 'slime', 'dragonling', 
 const HEX = /^#[0-9a-f]{6}$/i;
 const ok = (c) => (HEX.test(String(c)) ? String(c) : null);
 
-/** The user's `dicer.pet` flag, validated: a bad kind or colour falls back to the defaults; natural: its own colours. Never throws. */
+/**
+ * The user's `dicer.pet` flag, validated: a bad kind or colour falls back to the defaults; natural:
+ * its own colours. With no pet picked, the kind comes from the user id, so players start with
+ * different pets and every client shows the same one. Never throws.
+ */
 export function readPet(user) {
   let f;
   try {
@@ -11,8 +15,10 @@ export function readPet(user) {
   } catch {
     /* unreadable flag: defaults */
   }
+  let h = 0;
+  for (const c of String(user?.id ?? '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return {
-    kind: PET_KINDS.includes(f?.kind) ? f.kind : 'mimic',
+    kind: PET_KINDS.includes(f?.kind) ? f.kind : user?.id ? PET_KINDS[1 + (h % (PET_KINDS.length - 1))] : 'mimic',
     color: ok(f?.color) ?? ok(user?.color) ?? '#c9a227',
     natural: f?.natural === true,
   };
