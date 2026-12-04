@@ -354,6 +354,17 @@ test('waitFor(id) on an unknown id resolves true immediately', async () => {
   await expect(gate.waitFor('nope')).resolves.toBe(true);
 });
 
+test('waitFor(id) called in an earlier createChatMessage listener waits for the throw', async () => {
+  let done = false;
+  gate.waitFor('m1').then((v) => (done = v));
+  gate.onCreate(message());
+  await flush();
+  expect(done).toBe(false);
+  diceBox.rolls[0].landed.resolve();
+  await flush();
+  expect(done).toBe(true);
+});
+
 describe('privacy matrix', () => {
   const player = { id: 'p1', isGM: false };
   const gm = { id: 'gm', isGM: true };

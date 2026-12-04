@@ -774,7 +774,14 @@ export function createMessageGate({
     firstFrames,
     /** Debug only: the view kinds of the last messages, by id (never values). */
     recentViews: () => Object.fromEntries([...viewLog].map(([id, v]) => [id, v.slice()])),
-    waitFor: (id) => animating.get(id)?.promise ?? Promise.resolve(true),
+    /**
+     * Looked up once the running hook dispatch ends: a createChatMessage listener that ran
+     * before the gate's still waits for its throw.
+     */
+    waitFor: async (id) => {
+      await 0;
+      return animating.get(id)?.promise ?? true;
+    },
     get disabled() {
       return disabled;
     },
