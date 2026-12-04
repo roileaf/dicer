@@ -2728,3 +2728,28 @@ describe('Roll All: the rolls of one batch share a throw (deps.join)', () => {
     expect(gate.isAnimating('m1')).toBe(false);
   });
 });
+
+describe('inline rolls ([[5d20]] in a chat message)', () => {
+  const chip = (roll) => `<a class="inline-roll inline-result" data-roll="${escape(JSON.stringify(roll))}">x</a>`;
+
+  test('a plain message with an inline roll throws its dice', () => {
+    gate = makeGate({ parseRoll: (json) => JSON.parse(json) });
+    li('m1');
+    gate.onCreate(message('m1', { rolls: [], content: `<p>${chip(d20Roll(12))}</p>` }));
+    expect(diceBox.roll).toHaveBeenCalledWith([{ type: 'd20', value: 12 }]);
+  });
+
+  test('a roll message with an inline roll throws both, its own roll first', () => {
+    gate = makeGate({ parseRoll: (json) => JSON.parse(json) });
+    li('m1');
+    const msg = message('m1', { content: chip(d20Roll(4)) });
+    gate.onCreate(msg);
+    expect(diceBox.roll.mock.calls.map((c) => c[0])).toEqual([[{ type: 'd20', value: 17 }], [{ type: 'd20', value: 4 }]]);
+  });
+
+  test('a message with no rolls and no inline roll throws nothing', () => {
+    gate = makeGate({ parseRoll: (json) => JSON.parse(json) });
+    gate.onCreate(message('m1', { rolls: [], content: '<p>hi</p>' }));
+    expect(diceBox.roll).not.toHaveBeenCalled();
+  });
+});

@@ -578,7 +578,9 @@ describe('build', () => {
     // Seeded throws nudge cocked dice (a d20 left on an edge showed its result tilted): the face
     // readers (physics/readers.js, core/read-side.js) go to the worker with INIT: owner approved
     // +648 B (52,968 -> 53,616), 2026-12-03.
-    expect(growth).toBeLessThanOrEqual(53_616);
+    // Inline rolls ([[5d20]]) thrown like DSN (foundry/inline-rolls.js, read by the gate on create):
+    // owner approved +387 B (53,616 -> 54,003), 2026-12-04.
+    expect(growth).toBeLessThanOrEqual(54_003);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

@@ -5,6 +5,7 @@ import { petFor } from '../pet/pet-for.js';
 import { HIDE, pinCard, refreshCard, matchesIn, hiddenIn, isSelector } from './chat-hiding.js';
 import { HAND_REPLAY_WAIT_MS } from '../hand/gate-hand.js';
 import { filtered } from './roll-filters.js';
+import { withInlineRolls } from './inline-rolls.js';
 
 /**
  * The longest one rollOrder group may take to land, measured from that group's start (each
@@ -133,6 +134,7 @@ export function createMessageGate({
   hand = null,
   onStarted = () => {},
   join,
+  parseRoll,
 }) {
   /** message id -> {blind, ghostAll, secretAll, count} of its last RollStart (count: rolls covered). */
   const starts = new Map();
@@ -678,7 +680,7 @@ export function createMessageGate({
       console.error('dicer: chat message gate failed', err);
     }
     if (animating.has(id)) return; // a duplicate create: PreProcess fired already
-    animate(message, 0, null);
+    animate(withInlineRolls(message, parseRoll), 0, null);
   }
 
   /**
