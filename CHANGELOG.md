@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.14
+
+- **Modules that wait for the dice no longer play too early.** A module that waits for a roll's dice with `game.dice3d.waitFor3DAnimationByMessageID` as soon as the chat message is created, such as a critical-hit screen, sometimes got its answer before Dicer had started the throw and played while the dice were still in the air. It now waits for the dice to land, as with Dice So Nice.
+
 ## 1.5.13
 
 - **Inline rolls in chat throw their dice.** A chat message with an inline roll such as `[[5d20]]` now throws those dice, as Dice So Nice does. Before, only regular rolls did. Thanks to Outrider.
