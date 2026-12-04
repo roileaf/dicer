@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.13
+
+- **Inline rolls in chat throw their dice.** A chat message with an inline roll such as `[[5d20]]` now throws those dice, as Dice So Nice does. Before, only regular rolls did. Thanks to Outrider.
+
 ## 1.5.12
 
 - **Fewer freezes on the first roll.** Dicer already prepared the dice in the background after the world loads, but not your own module dice set (such as one from IRL Dice Packs): its own shaders, face images and model were built at the moment of your first roll, freezing it for up to a second. They are now prepared in advance, for every player's set.
