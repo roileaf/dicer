@@ -21,7 +21,7 @@ describe('v2 themes as DsN looks (DsN 5.9)', () => {
       for (const part of Object.values(dsnAppearance(t))) {
         expect(
           Object.keys(part)
-            .filter((k) => k !== 'labelInk')
+            .filter((k) => k !== 'labelInk' && k !== 'labelInkSettings')
             .sort(),
         ).toEqual([
           'colorset',
@@ -281,6 +281,21 @@ describe('v2 theme browser', () => {
     expect(themeInUse(saved)).toBe(t.id);
     saved.global.labelInk = 'dicer.enamel';
     expect(themeInUse(saved)).toBeNull();
+  });
+
+  it('compares a glowing theme`s ink strength, with DsN`s default 1', () => {
+    const t = BUILTIN_THEMES.find((x) => x.id === 'edgelight');
+    const saved = JSON.parse(JSON.stringify(dsnAppearance(t)));
+    expect(themeInUse(saved)).toBe(t.id);
+    delete saved.global.labelInkSettings;
+    expect(themeInUse(saved)).toBe(t.id);
+    saved.global.labelInkSettings = { strength: 2 };
+    expect(themeInUse(saved)).toBeNull();
+    const other = JSON.parse(
+      JSON.stringify(dsnAppearance(BUILTIN_THEMES.find((x) => x.id === 'gold-polished'))),
+    );
+    other.global.labelInkSettings = {};
+    expect(themeInUse(other)).toBe('gold-polished');
   });
 
   it('searches by name', () => {

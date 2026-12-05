@@ -141,10 +141,7 @@ float dcBorderH( float e ) { return 0.0; }
 export const LABEL_MASK = /* glsl */ `
 ${DETAIL_BEGIN}
 	vec4 dcTexel = diffuseColor;
-	float dcMask = 0.0;
-#ifdef USE_EMISSIVEMAP
-	dcMask = smoothstep( 0.02, 0.2, texture2D( emissiveMap, vEmissiveMapUv ).r );
-#endif
+	float dcMask = smoothstep( - 0.1, 0.1, diceLabelOutline() );
 ${DETAIL_MASK}
 `;
 export const LABEL_RESTORE = /* glsl */ `
@@ -294,7 +291,7 @@ export function createBodyMaterial(DiceMaterial, type) {
 
   material.registerProcessMaterialCallback((_diceType, mat, appearance) => {
     applySettings(type, mat, appearance?.materialSettings ?? {});
-    applyDetailSettings(mat, appearance?.materialSettings ?? {}, appearance, type);
+    applyDetailSettings(mat, appearance?.materialSettings ?? {}, type);
   });
   material.registerBeforeShaderCompileCallback((shader, _mat, _diceType, appearance) => {
     patchBodyShader(shader, bodyGlsl(type, appearance?.materialSettings?.finish));

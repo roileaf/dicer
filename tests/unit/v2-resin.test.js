@@ -142,8 +142,12 @@ describe('v2 resin, insides and jelly (DsN 5.1, 5.4)', () => {
           inside !== 'none',
         );
         expect(f.includes('#define DICER_STEPS 32')).toBe(inside !== 'none');
-        expect(f.indexOf('float dcMask = 0.0;')).toBeLessThan(f.indexOf('vec3 dcRefracted'));
-        expect(f.indexOf('float dcMask = 0.0;')).toBeGreaterThan(0);
+        expect(
+          f.indexOf('float dcMask = smoothstep( - 0.1, 0.1, diceLabelOutline() );'),
+        ).toBeLessThan(f.indexOf('vec3 dcRefracted'));
+        expect(
+          f.indexOf('float dcMask = smoothstep( - 0.1, 0.1, diceLabelOutline() );'),
+        ).toBeGreaterThan(0);
       }
   });
 

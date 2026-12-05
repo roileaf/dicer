@@ -417,13 +417,10 @@ export function createResinMaterial(DiceMaterial, type) {
 
   material.registerProcessMaterialCallback((diceType, mat, appearance) => {
     applyResinSettings(type, mat, diceType, appearance?.materialSettings ?? {});
-    applyDetailSettings(mat, appearance?.materialSettings ?? {}, appearance);
+    applyDetailSettings(mat, appearance?.materialSettings ?? {});
   });
   material.registerBeforeShaderCompileCallback((shader, _mat, diceType, appearance) => {
-    patchResinShader(
-      shader,
-      resinGlsl(lookOf(type, appearance?.materialSettings ?? {}), diceType),
-    );
+    patchResinShader(shader, resinGlsl(lookOf(type, appearance?.materialSettings ?? {}), diceType));
   });
   return material;
 }

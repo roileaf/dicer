@@ -125,7 +125,8 @@ describe('v2 body materials (DsN 5.1)', () => {
       const at = (s) => f.indexOf(s);
       expect(at('#include <map_fragment>')).toBeLessThan(at('vec4 dcTexel'));
       expect(at('vec4 dcTexel')).toBeLessThan(at('mix( diffuseColor.rgb, dcTexel.rgb, dcMask )'));
-      expect(f).toContain('texture2D( emissiveMap, vEmissiveMapUv )');
+      expect(f).toContain('float dcMask = smoothstep( - 0.1, 0.1, diceLabelOutline() );');
+      expect(f).not.toContain('emissiveMap');
     }
   });
 

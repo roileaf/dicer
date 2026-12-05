@@ -1,5 +1,6 @@
 import { BUILTIN_THEMES } from '../../themes/themes.js';
 import { settingDefaults } from '../materials/defaults.js';
+import { INK_SETTING_DEFAULTS } from '../materials/inks.js';
 import { dsnAppearance } from './dsn-look.js';
 import { PICTURE_TYPES, pictureQueue } from './pictures.js';
 
@@ -18,8 +19,7 @@ const UNSET = Object.freeze({
 const equal = (a, b) =>
   typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() === b.toLowerCase() : a === b;
 
-function sameSettings(material, a = {}, b = {}) {
-  const defaults = settingDefaults(material);
+function sameSettings(defaults, a = {}, b = {}) {
   const x = { ...defaults, ...a };
   const y = { ...defaults, ...b };
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => equal(x[k], y[k]));
@@ -29,10 +29,16 @@ function sameLook(theme, mine) {
   if (!theme || !mine) return false;
   for (const [key, value] of Object.entries(theme)) {
     if (key === 'materialSettings') {
-      if (!sameSettings(theme.material, value, mine.materialSettings)) return false;
-    } else if (!(key in UNSET) && !equal(value, mine[key])) return false;
+      if (!sameSettings(settingDefaults(theme.material), value, mine.materialSettings))
+        return false;
+    } else if (key === 'labelInkSettings') continue;
+    else if (!(key in UNSET) && !equal(value, mine[key])) return false;
   }
-  return Object.entries(UNSET).every(([k, unset]) => equal(theme[k] ?? unset, mine[k] ?? unset));
+  const ink = INK_SETTING_DEFAULTS[theme.labelInk] ?? {};
+  return (
+    Object.entries(UNSET).every(([k, unset]) => equal(theme[k] ?? unset, mine[k] ?? unset)) &&
+    sameSettings(ink, theme.labelInkSettings, mine.labelInkSettings)
+  );
 }
 
 const same = (theme, mine) =>

@@ -88,7 +88,7 @@ export function setFaceUniforms(uniforms, geometry) {
 
 export const DETAIL_PARS = /* glsl */ `
 uniform vec3 uDcHalo;
-uniform vec4 uDcHollow;
+uniform float uDcHollow;
 uniform vec4 uDcStrip;
 uniform vec3 uDcStripPBR;
 uniform float uDcStripWidth;
@@ -127,7 +127,7 @@ export const DETAIL_BEGIN = /* glsl */ `
 `;
 
 export const DETAIL_MASK = /* glsl */ `
-	dcMask *= mix( 1.0, smoothstep( 0.06, 0.25, distance( dcTexel.rgb, uDcHollow.rgb ) ), uDcHollow.a );
+	dcMask *= 1.0 - uDcHollow * smoothstep( - 0.1, 0.1, diceLabel() );
 `;
 
 export const DETAIL_COLOR = /* glsl */ `
@@ -170,16 +170,15 @@ const colour = (v, d) => {
   }
 };
 
-export function detailUniforms(settings = {}, labelColor = null, lift = NO_LIFT) {
+export function detailUniforms(settings = {}, lift = NO_LIFT) {
   const s = { ...DETAIL_DEFAULTS, ...settings };
   const strip = Object.hasOwn(STRIPS, s.strip) ? s.strip : 'body';
   const halo = colour(s.glowColor, '#ffffff').multiplyScalar(pct(s.glowIntensity, 0));
   const edge = colour(s.stripColor, '#ffffff');
-  const hollow = colour(labelColor, '#000000');
   const on = strip !== 'body';
   return {
     uDcHalo: new Vector3(halo.r, halo.g, halo.b),
-    uDcHollow: new Vector4(hollow.r, hollow.g, hollow.b, s.hollow === true && labelColor ? 1 : 0),
+    uDcHollow: s.hollow === true ? 1 : 0,
     uDcStrip: new Vector4(edge.r, edge.g, edge.b, on ? pct(s.stripStrength, 100) : 0),
     uDcStripPBR: new Vector3(...STRIPS[strip]),
     uDcStripWidth: on ? STRIP_WIDTH_MAX * pct(s.stripWidth, 10) : 0,
@@ -187,12 +186,9 @@ export function detailUniforms(settings = {}, labelColor = null, lift = NO_LIFT)
   };
 }
 
-export function applyDetailSettings(mat, settings, appearance = null, type = null) {
+export function applyDetailSettings(mat, settings, type = null) {
   const u = (mat.userData.uniforms ??= {});
-  const label = appearance?.labelColor ?? appearance?.foreground ?? null;
-  for (const [name, value] of Object.entries(
-    detailUniforms(settings, label, LIFT[type] ?? NO_LIFT),
-  ))
+  for (const [name, value] of Object.entries(detailUniforms(settings, LIFT[type] ?? NO_LIFT)))
     u[name] = { value };
   u.uDcFaces ??= { value: Array.from({ length: MAX_FACES }, () => new Vector3(0, 1, 0)) };
   u.uDcFaceCount ??= { value: 0 };

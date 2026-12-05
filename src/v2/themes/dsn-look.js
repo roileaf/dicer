@@ -69,6 +69,7 @@ export function dsnLook(a) {
           : 'none',
     ...(width === 1 ? {} : { outlineWidth: width }),
     ...(ink ? { labelInk: ink } : {}),
+    ...(ink === 'glowing' ? { labelInkSettings: { strength: a.numbers.inkGlow ?? 1 } } : {}),
     material: bodyMaterialId(a.body.type),
     ...(a.numbers.depth > 0 ? {} : { labelRelief: false }),
     materialSettings: {

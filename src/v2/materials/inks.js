@@ -18,6 +18,8 @@ void diceInk( inout DiceInk ink, in DiceInkInfo info ) {
 }
 `;
 
+export const INK_SETTING_DEFAULTS = Object.freeze({ glowing: Object.freeze({ strength: 1 }) });
+
 export const labelInkOf = (fill) => (Object.hasOwn(FILL_INKS, fill) ? FILL_INKS[fill] : null);
 
 export function registerInks(dice3d, DiceLabelInk) {

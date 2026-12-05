@@ -147,7 +147,7 @@ describe('v2 number inks, number glow and edge strips', () => {
     expect('uDcInk' in u).toBe(false);
     expect('uDcInkGlow' in u).toBe(false);
     expect(u.uDcHalo.toArray()).toEqual([0, 0, 0]);
-    expect(u.uDcHollow.w).toBe(0);
+    expect(u.uDcHollow).toBe(0);
     expect(u.uDcStrip.w).toBe(0);
     expect(u.uDcStripWidth).toBe(0);
     expect(u.uDcLift.toArray()).toEqual([1, 1, 1]);
@@ -171,15 +171,16 @@ describe('v2 number inks, number glow and edge strips', () => {
     expect(odd.uDcHalo.toArray()).toEqual([1, 1, 1]);
   });
 
-  it('hollows outline numbers by the colour DsN painted them in', () => {
-    const u = detailUniforms({ hollow: true }, '#ffffff');
-    expect(u.uDcHollow.toArray()).toEqual([1, 1, 1, 1]);
-    expect(detailUniforms({ hollow: true }).uDcHollow.w).toBe(0);
-    expect(detailUniforms({ hollow: false }, '#ffffff').uDcHollow.w).toBe(0);
-    expect(detailUniforms({ hollow: 'yes' }, '#ffffff').uDcHollow.w).toBe(0);
+  it('hollows outline numbers to their outline, with DsN`s label field and no colour', () => {
+    expect(detailUniforms({ hollow: true }).uDcHollow).toBe(1);
+    expect(detailUniforms({ hollow: false }).uDcHollow).toBe(0);
+    expect(detailUniforms({ hollow: 'yes' }).uDcHollow).toBe(0);
     const mat = new THREE.MeshPhysicalMaterial();
-    applyDetailSettings(mat, { hollow: true }, { foreground: '#ff0000' });
-    expect(mat.userData.uniforms.uDcHollow.value.toArray()).toEqual([1, 0, 0, 1]);
+    applyDetailSettings(mat, { hollow: true });
+    expect(mat.userData.uniforms.uDcHollow.value).toBe(1);
+    const f = patchBodyShader(physical(), bodyGlsl('wood')).fragmentShader;
+    expect(f).toContain('uniform float uDcHollow;');
+    expect(f).toContain('dcMask *= 1.0 - uDcHollow * smoothstep( - 0.1, 0.1, diceLabel() );');
   });
 
   it('leaves the clearcoat of a body to DsN`s inks', () => {
@@ -191,9 +192,9 @@ describe('v2 number inks, number glow and edge strips', () => {
   it('lifts gem, wood and metal for DsN`s tone mapping, and no other body', () => {
     expect(Object.keys(LIFT)).toEqual(['gem', 'wood', 'metal']);
     const mat = new THREE.MeshPhysicalMaterial();
-    applyDetailSettings(mat, {}, null, 'gem');
+    applyDetailSettings(mat, {}, 'gem');
     expect(mat.userData.uniforms.uDcLift.value.toArray()).toEqual(LIFT.gem);
-    applyDetailSettings(mat, {}, null, 'pearl');
+    applyDetailSettings(mat, {}, 'pearl');
     expect(mat.userData.uniforms.uDcLift.value.toArray()).toEqual([1, 1, 1]);
   });
 
@@ -224,7 +225,9 @@ describe('v2 number inks, number glow and edge strips', () => {
       expect(f).toContain(`uniform vec3 uDcFaces[ ${MAX_FACES} ];`);
       expect(f).toContain('#define vEdgeDist dcEdgeV');
       expect(f).toContain('#define vFaceId dcFaceV');
-      expect(f.indexOf('dcFaceInfo( vLocalPos );')).toBeLessThan(f.indexOf('float dcMask = 0.0;'));
+      expect(f.indexOf('dcFaceInfo( vLocalPos );')).toBeLessThan(
+        f.indexOf('float dcMask = smoothstep( - 0.1, 0.1, diceLabelOutline() );'),
+      );
       expect(f).toContain('metalnessFactor *= 1.0 - dcMask;');
       expect(f).toContain(
         `roughnessFactor = mix( roughnessFactor, ${LABEL_ROUGHNESS.toFixed(2)}, dcMask );`,
@@ -301,6 +304,12 @@ describe('v2 themes carry their numbers, edges and fonts to DsN', () => {
   it('carries the ink, the number glow and the edge strip of a theme', () => {
     const edge = dsnLook(theme('edgelight').appearance);
     expect(edge.labelInk).toBe('glowing');
+    expect(edge.labelInkSettings).toEqual({ strength: 1 });
+    const e = theme('edgelight').appearance;
+    expect(dsnLook({ ...e, numbers: { ...e.numbers, inkGlow: 1.6 } }).labelInkSettings).toEqual({
+      strength: 1.6,
+    });
+    expect('labelInkSettings' in dsnLook(theme('gold-polished').appearance)).toBe(false);
     expect('ink' in edge.materialSettings).toBe(false);
     expect('inkGlow' in edge.materialSettings).toBe(false);
     expect(edge.materialSettings).toMatchObject({
