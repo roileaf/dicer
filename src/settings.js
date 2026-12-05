@@ -525,6 +525,15 @@ export function registerSettings({
     default: false,
     onChange: (value) => onLookChange?.('lockPlayerLooks', value),
   });
+  register('playerColorDice', {
+    name: t('playerColorDice.Name'),
+    hint: t('playerColorDice.Hint'),
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: (value) => onLookChange?.('playerColorDice', value),
+  });
   // The pre-Plan-5 look choice: hidden, read once by migrateLookSetting.
   register('look', {
     scope: 'user',

@@ -17,7 +17,7 @@ const RES = { result: 1 };
 const CRYSTAL = LOOKS['sharp-crystal'].appearance;
 const RUBY = LOOKS['ruby-classic'].appearance;
 
-function make({ users = {}, actors = {}, facesFor, worldDefault = '', lock = false } = {}) {
+function make({ users = {}, actors = {}, facesFor, worldDefault = '', lock = false, playerColor = false } = {}) {
   const registry = createRegistry({ warn: () => {} });
   const warn = vi.fn();
   const resolver = createLookResolver({
@@ -28,6 +28,7 @@ function make({ users = {}, actors = {}, facesFor, worldDefault = '', lock = fal
     facesFor,
     getWorldDefaultTheme: () => worldDefault,
     getLockPlayerLooks: () => lock,
+    getPlayerColorDice: () => playerColor,
   });
   return { registry, warn, resolver };
 }
@@ -730,5 +731,59 @@ describe("a roller's default dice follow the moon (registry.moonRef)", () => {
     expect(look(resolver, term(20), 'u').appearance).toBe(DEFAULT_APPEARANCE);
     expect(look(resolver, term(6), 'u').appearance).toBe(DEFAULT_APPEARANCE);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('player colour dice (issue 23)', () => {
+  const coloured = (flag, color = '#33aa55') => ({ ...user(flag), color: { toString: () => color } });
+  const T = (id) => ({ global: { theme: id } });
+  test('off: a player colour changes nothing', () => {
+    const { resolver } = make({ users: { p: coloured(undefined) } });
+    expect(look(resolver, term(20), 'p').appearance).toEqual(DEFAULT_APPEARANCE);
+  });
+  test('on: the default look takes the player colour as its body, darker as its second colour; the rest is kept', () => {
+    const { resolver } = make({ users: { p: coloured(undefined) }, playerColor: true });
+    const got = look(resolver, term(20), 'p').appearance;
+    expect(got.body.color).toBe('#33aa55');
+    expect(got.body.color2).toBe('#123c1e');
+    expect({ ...got, body: DEFAULT_APPEARANCE.body }).toEqual(DEFAULT_APPEARANCE);
+    expect(DEFAULT_APPEARANCE.body.color).toBe('#1f5fd1');
+  });
+  test('on: a chosen theme, a per-type look, the world default under the lock and an actor look are tinted', () => {
+    const p = make({ users: { p: coloured({ ...T('ruby-classic'), d6: T('obsidian').global }) }, playerColor: true });
+    const ruby = look(p.resolver, term(20), 'p');
+    expect(ruby.themeId).toBe('ruby-classic');
+    expect(ruby.appearance.body.color).toBe('#33aa55');
+    expect(ruby.appearance.interior).toEqual(RUBY.interior);
+    expect(look(p.resolver, term(6), 'p').appearance.body.color).toBe('#33aa55');
+    const locked = make({ users: { p: coloured(T('ruby-classic')) }, worldDefault: 'verdant', lock: true, playerColor: true });
+    expect(look(locked.resolver, term(20), 'p').appearance.body.color).toBe('#33aa55');
+    const actors = { a: { flags: { dicer: { appearance: T('obsidian') } } } };
+    const act = make({ users: { p: coloured(undefined) }, actors, playerColor: true });
+    const t = term(20, { options: { dsnActorId: 'a' } });
+    expect(look(act.resolver, t, 'p').appearance.body.color).toBe('#33aa55');
+  });
+  test('on: a roll-named appearance or colorset and a flavor colorset keep their own colour', () => {
+    const { resolver } = make({ users: { p: coloured(undefined) }, playerColor: true });
+    expect(look(resolver, term(20, { options: { colorset: 'fire' } }), 'p').appearance).toEqual(fire);
+    expect(look(resolver, term(20, { flavor: 'fire' }), 'p').appearance).toEqual(fire);
+    const own = { appearance: { body: { type: 'opaque', color: '#123456' } } };
+    expect(look(resolver, term(20, { options: own }), 'p').appearance.body.color).toBe('#123456');
+  });
+  test('on: a damage theme keeps its colour', () => {
+    const registry = createRegistry({ warn: () => {} });
+    const resolver = createLookResolver({
+      registry,
+      getUser: () => coloured(undefined),
+      damageThemeFor: () => () => ({ appearance: fire }),
+      getPlayerColorDice: () => true,
+    });
+    expect(resolver.decorate(null, {}, 'p')(term(20), RES, 0).appearance).toEqual(fire);
+  });
+  test('on: a user without a readable colour keeps the look', () => {
+    for (const u of [user(undefined), coloured(undefined, 'red'), coloured(undefined, '')]) {
+      const { resolver } = make({ users: { p: u }, playerColor: true });
+      expect(look(resolver, term(20), 'p').appearance).toEqual(DEFAULT_APPEARANCE);
+    }
   });
 });

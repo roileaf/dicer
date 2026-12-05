@@ -512,6 +512,12 @@ describe('GM controls settings (P7-D4)', () => {
     expect(cfg.name).toBe('DICER.Settings.lockPlayerLooks.Name');
     expect(cfg.hint).toBe('DICER.Settings.lockPlayerLooks.Hint');
   });
+  test('playerColorDice is a world Boolean, default off, shown in the form', () => {
+    const cfg = capture().playerColorDice;
+    expect(cfg).toMatchObject({ ns: 'dicer', scope: 'world', config: true, type: Boolean, default: false });
+    expect(cfg.name).toBe('DICER.Settings.playerColorDice.Name');
+    expect(cfg.hint).toBe('DICER.Settings.playerColorDice.Hint');
+  });
   test('worldDefaultTheme and theme are kept but out of the form: the theme browser picks both', () => {
     const c = capture();
     expect(c.worldDefaultTheme).toMatchObject({ ns: 'dicer', scope: 'world', config: false, type: String, default: '' });

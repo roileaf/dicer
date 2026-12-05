@@ -107,6 +107,10 @@
         "Name": "Lock player looks",
         "Hint": "Players' dice always use the world default theme, whatever they have chosen. Needs a world default theme. GMs are not affected, and a roll or damage type that names its own colorset or theme still does."
       },
+      "playerColorDice": {
+        "Name": "Dice in player colours",
+        "Hint": "Every player's dice take their Foundry player colour as their main colour, whatever theme they use; the rest of the look is kept. A roll or damage type that names its own colorset or theme keeps its colour."
+      },
       "quality": {
         "Name": "Graphics quality",
         "Hint": "Auto measures your GPU once and picks a tier. Lower tiers are faster; the world cap still applies. If rolls stutter, Dicer lowers the tier for this session; choosing a quality here tries again at your choice.",

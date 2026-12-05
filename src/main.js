@@ -33,7 +33,7 @@ import { emitRollAreasChanged } from './areas/area-store.js';
 import { startEngine, announceReady } from './foundry/startup.js';
 import { createDice3dApi, createDebugCounters, materialReadyNotifier } from './api/dice3d.js';
 import { createRegistry } from './compat/registry.js';
-import { createLookResolver } from './compat/resolve-looks.js';
+import { createLookResolver, bodyTint } from './compat/resolve-looks.js';
 import { createGhostDecorate } from './compat/ghost-look.js';
 import { facesFor, atlasGlyphTest } from './compat/faces.js';
 import { createFaceTextures, FACE_FONT_FAMILY } from './render/face-textures.js';
@@ -284,6 +284,11 @@ const sendHand = (m) =>
  * skipped; nothing usable gives the default.
  */
 export const getAppearance = () => {
+  const look = ownDefaultLook();
+  const tint = getSetting('playerColorDice') ? bodyTint(game.user?.color) : null;
+  return tint ? { ...look, body: { ...look.body, ...tint } } : look;
+};
+const ownDefaultLook = () => {
   const quiet = () => {};
   const themes = {
     worldThemes: readThemeList(getSetting('worldThemes'), 'world', quiet),
@@ -417,7 +422,10 @@ function rewarmSoon() {
   otherLookTimer = setTimeout(warmUp, 1000);
 }
 function onOtherUserLook(user, changes) {
-  if (user?.id !== game.user?.id && changes?.flags?.dicer) rewarmSoon();
+  const recolored = changes && 'color' in changes && getSetting('playerColorDice');
+  if (user?.id === game.user?.id) {
+    if (recolored) appearanceRewarm.onSettingChange();
+  } else if (changes?.flags?.dicer || recolored) rewarmSoon();
 }
 
 /**
@@ -534,7 +542,7 @@ const appearanceRewarm = createAppearanceRewarm({
 let updateUserHook = null;
 
 function onLookChange(key, value) {
-  if (key === 'worldDefaultTheme' || key === 'lockPlayerLooks') {
+  if (key === 'worldDefaultTheme' || key === 'lockPlayerLooks' || key === 'playerColorDice') {
     appearanceRewarm.onSettingChange();
     return;
   }
@@ -972,6 +980,7 @@ Hooks.once('ready', async () => {
         getWorldThemes: () => getSetting('worldThemes'),
         getWorldDefaultTheme: () => getSetting('worldDefaultTheme'),
         getLockPlayerLooks: () => getSetting('lockPlayerLooks'),
+        getPlayerColorDice: () => getSetting('playerColorDice'),
         damageOverDiceSet: () => getSetting('damageOverDiceSet'),
         // Preset faces the digit atlas cannot draw become image / text face layers.
         facesFor: presetFaces,
