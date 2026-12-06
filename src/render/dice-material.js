@@ -474,6 +474,12 @@ export function chainShaderHook(material, systemId, cacheString, hook, onError) 
     const defines = shader.defines && { ...shader.defines };
     try {
       hook(shader, this);
+      // A Dice So Nice die always has a map; a Dicer die has none. A hook sampling a map the
+      // material lacks (Ember's Aura: texture2D(map, vMapUv)) would fail the program.
+      for (const [v, n] of (shader.vertexShader + shader.fragmentShader).matchAll(/\bv(\w*Map)Uv\b/g)) {
+        const k = n[0].toLowerCase() + n.slice(1);
+        if (!this[k] && !(vertexShader + fragmentShader).includes(v)) throw Error(`no ${k}`);
+      }
     } catch (err) {
       shader.vertexShader = vertexShader;
       shader.fragmentShader = fragmentShader;

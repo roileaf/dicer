@@ -583,7 +583,10 @@ describe('build', () => {
     // Dice in player colours (issue 23: the playerColorDice world setting, the resolver's body tint,
     // main's fallback look and re-warm on a colour change): owner approved +847 B (54,003 -> 54,850),
     // 2026-12-05.
-    expect(growth).toBeLessThanOrEqual(54_850);
+    // An add-on shader hook sampling a map a Dicer die lacks is undone (Ember's Aura broke every
+    // die on an Apple M4: dice-material.js chainShaderHook): owner approved +174 B (54,850 -> 55,024),
+    // 2026-12-06.
+    expect(growth).toBeLessThanOrEqual(55_024);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));
