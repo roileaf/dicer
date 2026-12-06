@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.16
+
+- **Built-in themes lost their looks with Ember Lunar Dice installed.** Since 1.5.12, one of Ember's dice sets made a dice shader fail to compile, on some computers such as Apple Silicon Macs. Dicer then dropped to low graphics and, after a second failure, drew every die plain for the rest of the session: Edgelight showed as black dice with white numbers. Dicer now skips that set's shader change on its own dice, and every theme keeps its look. Thanks to Garry (Yenben).
+
 ## 1.5.15
 
 - **Dice in player colours.** A new world setting, Dice in player colours (General), gives every player's dice their Foundry player colour as the main colour, whatever theme they use; the rest of the look stays. Dice whose roll or damage type names its own colours, such as fire damage or a system colorset, keep those. Thanks to roguedevjake.
