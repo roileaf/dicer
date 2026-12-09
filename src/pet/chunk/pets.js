@@ -2817,7 +2817,10 @@ export function createPetLayer(deps) {
   // A player whose pet becomes None (the pet window, theirs or a GM's): their pet leaves now, even
   // one set to stay for good (petStay -1), as when they disconnect (userGone).
   const onUser = (user, changes) => {
-    if (disposed || changes?.flags?.dicer?.pet === undefined || readPet(user).kind !== 'none') return;
+    if (disposed || changes?.flags?.dicer?.pet === undefined) return;
+    // a GM hid pets for this user (their pet flag's showPets / showOthersPets): the next frame sees it
+    if (user.id === globalThis.game?.user?.id) wake();
+    if (readPet(user).kind !== 'none') return;
     userGone(user.id);
     wake();
   };

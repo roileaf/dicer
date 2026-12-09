@@ -340,6 +340,28 @@ describe('a GM sets pets for players', () => {
     expect(throwLook).toHaveBeenLastCalledWith(null, ['d20'], undefined, bob); // the preview throws with Bob's pet
   });
 
+  test('for another player, the GM sets Show pets and Show other players\x27 pets on their pet flag', async () => {
+    const cfg = { name: 'n', hint: 'h', type: Boolean };
+    globalThis.game.settings.settings = new Map([['dicer.showPets', cfg], ['dicer.showOthersPets', cfg], ['dicer.petClick', cfg]]);
+    bob.flags.pet.showOthersPets = false;
+    const app = await openPetWindow();
+    const select = app.element.querySelector('[data-pet-player]');
+    select.value = 'u3';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    const rows = [...app.element.querySelectorAll('[data-setting]')];
+    expect(rows.map((r) => [r.dataset.setting, r.querySelector('input').checked])).toEqual([
+      ['showPets', true],
+      ['showOthersPets', false],
+    ]);
+    const box = rows[0].querySelector('input');
+    box.checked = false;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    expect(bob.flags.pet).toMatchObject({ kind: 'owl', showPets: false, showOthersPets: false });
+    expect(user.setFlag).not.toHaveBeenCalled();
+  });
+
   test('a player sees no Player select', async () => {
     user.isGM = false;
     const app = await openPetWindow();

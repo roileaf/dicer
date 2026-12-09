@@ -575,6 +575,15 @@ describe('getSetting cache', () => {
     expect(seen).toBe(false); // the callback reads the new value, not the cached one
   });
 
+  test('a GM-set false on this user\x27s pet flag hides pets over their own showPets / showOthersPets', () => {
+    world({ showPets: true, showOthersPets: true });
+    expect([getSetting('showPets'), getSetting('showOthersPets')]).toEqual([true, true]);
+    globalThis.game.user.flags = { dicer: { pet: { showOthersPets: false } } };
+    expect([getSetting('showPets'), getSetting('showOthersPets')]).toEqual([true, false]);
+    globalThis.game.user.flags.dicer.pet.showPets = false;
+    expect(getSetting('showPets')).toBe(false);
+  });
+
   test('object values and unregistered keys are read fresh every time', () => {
     const values = { worldThemes: [], notOurs: 1 };
     const { get } = world(values);

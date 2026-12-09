@@ -586,7 +586,9 @@ describe('build', () => {
     // An add-on shader hook sampling a map a Dicer die lacks is undone (Ember's Aura broke every
     // die on an Apple M4: dice-material.js chainShaderHook): owner approved +174 B (54,850 -> 55,024),
     // 2026-12-06.
-    expect(growth).toBeLessThanOrEqual(55_024);
+    // A GM hides pets for a player (a stream user): their pet flag's showPets / showOthersPets beat
+    // their own settings in getSetting: owner approved +167 B (55,024 -> 55,191), 2026-12-09.
+    expect(growth).toBeLessThanOrEqual(55_191);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

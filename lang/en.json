@@ -1414,7 +1414,7 @@
       "Settings": "Pet settings",
       "Player": "Player",
       "PlayerHint": "GM only: set the pet for another player; every change saves on them",
-      "OtherSettings": "This player's pet display settings (size, view, sounds and so on) are their own: only they can change them."
+      "OtherSettings": "You set the two switches above for them; their other pet settings are theirs alone."
     },
     "Stats": {
       "Title": "Roll stats",

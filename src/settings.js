@@ -840,6 +840,7 @@ export function registerSettings({
 }
 
 export function getSetting(key) {
+  if (/^show(Others)?Pets$/.test(key) && game.user?.flags?.dicer?.pet?.[key] === false) return false;
   if (cache.has(key)) return cache.get(key);
   const value = game.settings.get(MODULE_ID, key);
   if (cachable.has(key) && (value == null || (typeof value !== 'object' && typeof value !== 'function'))) {
