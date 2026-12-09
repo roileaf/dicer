@@ -335,7 +335,7 @@ export function createFxResolver({
 export function dicerRules({ animater = false } = {}) {
   const rules = [{ id: 'dicer-attack-glint', name: 'Attack dice glint', die: 'd20', context: { role: 'attack' }, effect: { id: 'glint' } }];
   // Daggerheart's duality dice (the die the system tags with options.sfx: Hope, Fear, or both on a critical)
-  for (const [label, id, color, sound] of [['hope', 'sparkles', '#ffe760'], ['fear', 'smoke', '#2b3f9e'], ['critical', 'celebrate', '#ffe27a', 'fanfare']])
+  for (const [label, id, color, sound] of [['hope', 'sparkles', '#ffe760'], ['fear', 'smoke', '#8b3cff'], ['critical', 'celebrate', '#ffe27a', 'fanfare']])
     rules.push({ id: 'dicer-duality-' + label, name: 'Daggerheart: ' + label, die: 'daggerheart-duality-trigger', result: { kind: 'label', label }, effect: { id, color }, sound: sound && { builtin: sound } });
   if (animater)
     rules.push(

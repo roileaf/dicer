@@ -54,19 +54,19 @@ export function bodyTint(c) {
 const systemOf = (v) => (isPlainObject(v) && typeof v.system === 'string' && v.system ? v.system : null);
 
 /**
- * The default colorset of the Dice So Nice role (addRole) a term plays, or null: options.dsnRole
+ * The default look (appearance, else colorset) of the Dice So Nice role (addRole) a term plays, or null: options.dsnRole
  * names the role, else a modifier's leading letters that the role lists in detectors.modifiers
  * (Daggerheart's Hope die carries 'h', its Fear die 'f'). Its die type's defaults go over its global ones.
  */
 export function roleAppearance(term, type, registry, index) {
   const id = term.options && term.options.dsnRole;
   const keys = Array.isArray(term.modifiers) ? term.modifiers.map((m) => /^[a-z]*/.exec(String(m).toLowerCase())[0]) : [];
-  const role = (registry.getRoles ? registry.getRoles() : []).find(
+  const role = registry.getRoles().find(
     (r) => !r.deleted && (id ? r.id === id : keys.some((k) => k && r.detectors && [].concat(r.detectors.modifiers).includes(k))),
   );
-  if (!role || (Array.isArray(role.dieTypes) && !role.dieTypes.includes(type))) return null;
+  if (!role || (Array.isArray(role.dieTypes) && !role.dieTypes.includes(type))) return;
   const d = role.defaults || {};
-  return colorsetNameToAppearance({ ...d.global, ...d[type] }.colorset, registry, index);
+  return (lookRefToAppearance({ ...d.global, ...d[type] }, registry, index) || 0).appearance;
 }
 
 /**

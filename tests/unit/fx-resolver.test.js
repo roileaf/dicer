@@ -935,7 +935,7 @@ describe("Dicer's ready-made rules and Animater moments", () => {
     expect(get().map((r) => r.id)).toContain('dicer-animater-crit');
   });
 
-  test("Daggerheart duality: Hope sparkles gold, Fear smokes blue, a critical celebrates on both dice", async () => {
+  test("Daggerheart duality: Hope sparkles gold, Fear smokes violet, a critical celebrates on both dice", async () => {
     const { dicerRules } = await import('../../src/effects/fx-resolver.js');
     const r = make({ getWorldRules: () => [], getModuleRules: () => dicerRules() });
     const roll = (hope, fear, h, f) => ({
@@ -946,7 +946,7 @@ describe("Dicer's ready-made rules and Animater moments", () => {
     });
     const fx = (dice) => dice.map((d) => (d.fx ?? []).map((x) => [x.ruleId, x.effect?.id, x.effect?.color, x.sound?.builtin]));
     expect(fx(plan(r, roll(9, 4, 'hope')))).toEqual([[['dicer-duality-hope', 'sparkles', '#ffe760', undefined]], []]);
-    expect(fx(plan(r, roll(3, 8, null, 'fear')))).toEqual([[], [['dicer-duality-fear', 'smoke', '#2b3f9e', undefined]]]);
+    expect(fx(plan(r, roll(3, 8, null, 'fear')))).toEqual([[], [['dicer-duality-fear', 'smoke', '#8b3cff', undefined]]]);
     const crit = [['dicer-duality-critical', 'celebrate', '#ffe27a', 'fanfare']];
     expect(fx(plan(r, roll(6, 6, 'critical', 'critical')))).toEqual([crit, crit]);
     expect(fx(plan(r, { dice: [{ faces: 12, options: {}, results: [{ result: 12, active: true }] }] }))).toEqual([[]]);

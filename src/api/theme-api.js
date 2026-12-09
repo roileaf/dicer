@@ -32,7 +32,18 @@ import { ACCESSORIES_HOOK, PET_ACCESSORIES, PET_ACCESSORY_SLOTS } from './pet-ac
 import { MATERIALS, PROVIDERS, WARM_THEMES, named, flagChoice, providedTheme } from './theme-registry.js';
 
 // the looks compiled ahead for actors and named themes ride this chunk: main.js hooks them up at ready
-export { aheadLooks } from '../render/actor-looks.js';
+import { aheadLooks as ahead } from '../render/actor-looks.js';
+import { dressDuality } from '../compat/daggerheart.js';
+
+/** main.js's ready-time look setup: the actor looks ahead of rolls, and Daggerheart's duality dice. */
+export function aheadLooks(deps) {
+  try {
+    dressDuality(deps.registry);
+  } catch (err) {
+    console.warn('dicer: cannot dress the duality dice', err);
+  }
+  return ahead(deps);
+}
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
