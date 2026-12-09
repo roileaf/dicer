@@ -427,105 +427,125 @@ const RESULT = {
   },
   // Damage landings (damage-themes.js): one per element, short so they sit under the dice.
   *frost(sr, buf, rand) {
-    // Cold: ice cracking, glassy high pings over a cold breath of air.
-    yield* clicks(buf, sr, rand, { count: 26, from: 0, to: 0.35, gain: 1, fade: (t) => 1 - t / 0.4 });
-    for (let i = 0; i < 9; i++) {
-      const at = Math.pow(rand(), 1.6) * 0.45;
-      yield* voice(buf, sr, { freq: 2600 + rand() * 2800, start: at, dur: 0.4, gain: 0.25 + 0.4 * rand(), attack: 0.001, tau: 0.07 + rand() * 0.08, partials: BELL });
-    }
-    yield* noiseBand(buf, sr, rand, { dur: 0.85, fc: (t) => 7500 - 2500 * t, q: 1.2, amp: (t) => envAt(t, 0.03, 0.3, 0.85), gain: 0.14 });
-    yield* reverb(buf, sr, { mix: 0.28, decay: 0.8, damp: 0.2 });
+    // Cold: an icy, whistling gust with a few frost pings in it.
+    yield* noiseBand(buf, sr, rand, { dur: 1.0, fc: (t) => 2400 + 1400 * Math.sin(Math.PI * t), q: 5, amp: (t) => envAt(t, 0.15, 0.5, 1.0), gain: 0.8 });
+    yield* noiseBand(buf, sr, rand, { dur: 1.0, fc: () => 6500, q: 1, amp: (t) => envAt(t, 0.1, 0.4, 1.0), gain: 0.25 });
+    for (let i = 0; i < 5; i++) yield* voice(buf, sr, { freq: 3000 + rand() * 2500, start: 0.1 + rand() * 0.6, dur: 0.3, gain: 0.18, attack: 0.001, tau: 0.08, partials: BELL });
+    yield* reverb(buf, sr, { mix: 0.35, decay: 0.9, damp: 0.2 });
   },
   *hiss(sr, buf, rand) {
-    // Acid: a corrosive sizzle that sputters, with small bubbles popping in it.
+    // Acid: a flickering sizzle over a low, melting gurgle.
     let gate = 1;
     let next = 0;
-    const sputter = (t) => {
-      if (t >= next) {
-        gate = 0.45 + 0.55 * rand();
-        next = t + 0.012 + rand() * 0.03;
-      }
-      return gate * envAt(t, 0.02, 0.38, 0.9);
-    };
-    yield* noiseBand(buf, sr, rand, { dur: 0.9, fc: (t) => 6200 - 1800 * t, q: 0.9, amp: sputter, gain: 0.9 });
-    for (let i = 0; i < 7; i++) {
-      const at = 0.05 + rand() * 0.6;
-      const f = 380 + rand() * 420;
-      yield* voice(buf, sr, { freq: f, start: at, dur: 0.06, gain: 0.35, attack: 0.002, tau: 0.025, pitch: (t) => 1 + 1.4 * Math.min(1, t / 0.05) });
-    }
-    yield* reverb(buf, sr, { mix: 0.12, decay: 0.4 });
-  },
-  *ring(sr, buf, rand) {
-    // Sonic: a struck, ringing tone that beats and trembles, after a dull thump.
-    yield* noiseBand(buf, sr, rand, { dur: 0.08, fc: () => 220, q: 0.7, amp: (t) => Math.exp(-t / 0.02), gain: 0.8 });
-    yield* voice(buf, sr, { freq: 880, dur: 1.05, attack: 0.002, tau: 0.45, partials: [[1, 1, 1], [1.006, 0.85, 1], [2.76, 0.35, 0.5], [5.4, 0.16, 0.3]], vib: 0.004, vibRate: 13, vibDelay: 0.05 });
-    yield* reverb(buf, sr, { mix: 0.3, decay: 0.9 });
-  },
-  *hum(sr, buf, rand) {
-    // Force: a deep pulse of pressure, a "whomp" sweeping down over a low hum.
-    yield* voice(buf, sr, { freq: 72, dur: 0.85, attack: 0.012, tau: 0.32, partials: [[1, 1, 1], [2, 0.5, 0.7], [3, 0.18, 0.5]], vib: 0.03, vibRate: 7, vibDelay: 0 });
-    yield* noiseBand(buf, sr, rand, { dur: 0.5, fc: (t) => 1300 * Math.exp(-t / 0.12) + 160, q: 1.4, amp: (t) => envAt(t, 0.01, 0.16, 0.5), gain: 0.7 });
-    yield* saturate(buf, 1.7);
-    yield* reverb(buf, sr, { mix: 0.18, decay: 0.6 });
-  },
-  *shimmer(sr, buf, rand) {
-    // Vitality: a warm, rising major arpeggio of soft bells, lifted by a bright breath.
-    const soft3 = [[1, 1, 1], [2, 0.3, 0.6], [3, 0.08, 0.4]];
-    for (const [f, at] of [[1046.5, 0], [1318.5, 0.07], [1568, 0.14], [2093, 0.21]]) {
-      yield* voice(buf, sr, { freq: f, start: at, dur: 0.85 - at, gain: 0.55, attack: 0.012, tau: 0.35, partials: soft3, detune: [-4, 4] });
-    }
-    yield* noiseBand(buf, sr, rand, { dur: 0.9, fc: (t) => 5000 + 4000 * t, q: 1.1, amp: (t) => envAt(t, 0.12, 0.35, 0.9), gain: 0.06 });
-    yield* reverb(buf, sr, { mix: 0.38, decay: 1.0 });
-  },
-  *rift(sr, buf, rand) {
-    // Void: a reversed swoosh that swells and is swallowed, over a sinking sub-bass.
-    const d = 0.62;
-    const amp = (t) => (t < d ? Math.pow(t / d, 3) : Math.max(0, 1 - (t - d) / 0.03));
-    yield* noiseBand(buf, sr, rand, { dur: d + 0.03, fc: (t) => 3200 * Math.pow(250 / 3200, Math.min(1, t / d)), q: 1.6, amp, gain: 1 });
-    yield* voice(buf, sr, { freq: 110, dur: 0.95, attack: 0.25, tau: 0.6, partials: [[1, 1, 1], [1.5, 0.2, 0.6]], pitch: (t) => Math.pow(0.4, Math.min(1, t / 0.9)) });
-    yield* reverb(buf, sr, { mix: 0.3, decay: 1.1, damp: 0.6 });
-  },
-  *bubble(sr, buf, rand) {
-    // Poison: thick, queasy bubbling ("bloop") over a murky rumble.
-    for (let i = 0; i < 11; i++) {
-      const at = Math.pow(rand(), 0.9) * 0.7;
-      const f = 180 + rand() * 260;
-      yield* voice(buf, sr, { freq: f, start: at, dur: 0.09, gain: 0.45 + 0.4 * rand(), attack: 0.004, tau: 0.035, partials: [[1, 1, 1], [2, 0.15, 0.5]], pitch: (t) => 1 + 1.1 * Math.min(1, t / 0.07) });
-    }
-    yield* noiseBand(buf, sr, rand, { dur: 0.85, fc: () => 380, q: 0.9, amp: (t) => envAt(t, 0.05, 0.35, 0.85), gain: 0.18 });
+    yield* noiseBand(buf, sr, rand, { dur: 1.0, fc: (t) => 4500 + 800 * Math.sin(TAU * 4 * t), q: 1, amp: (t) => { if (t >= next) { gate = 0.4 + 0.6 * rand(); next = t + 0.015 + rand() * 0.03; } return gate * envAt(t, 0.04, 0.4, 1.0); }, gain: 0.55 });
+    for (let i = 0; i < 9; i++) yield* voice(buf, sr, { freq: 140 + rand() * 120, start: rand() * 0.8, dur: 0.12, gain: 0.5, attack: 0.005, tau: 0.04, partials: [[1, 1, 1], [2, 0.2, 0.5]], pitch: (t) => 1 + 0.8 * Math.min(1, t / 0.1) });
     yield* reverb(buf, sr, { mix: 0.12, decay: 0.45 });
   },
-  *warble(sr, buf) {
-    // Mental: an eerie, wobbling tone bending out of tune, with a thin whine above it.
-    const wob = { attack: 0.06, tau: 0.55, partials: [[1, 1, 1], [2, 0.2, 0.6]], vib: 0.045, vibRate: 5.5, vibDelay: 0 };
-    yield* voice(buf, sr, { ...wob, freq: 520, dur: 0.95, detune: [-14, 12], pitch: (t) => 1 - 0.12 * Math.sin(Math.min(1, t / 0.9) * Math.PI) });
-    yield* voice(buf, sr, { freq: 2080, dur: 0.9, gain: 0.12, attack: 0.15, tau: 0.5, vib: 0.02, vibRate: 9, vibDelay: 0 });
-    yield* reverb(buf, sr, { mix: 0.35, decay: 0.9 });
+  *ring(sr, buf, rand) {
+    // Sonic: a hard thump and a shockwave rushing outward.
+    yield* voice(buf, sr, { freq: 65, dur: 0.4, gain: 1, attack: 0.002, tau: 0.1, pitch: (t) => Math.pow(0.6, Math.min(1, t / 0.2)) });
+    yield* noiseBand(buf, sr, rand, { dur: 0.9, fc: (t) => 3000 * Math.pow(200 / 3000, Math.min(1, t / 0.7)), q: 1, amp: (t) => envAt(t, 0.005, 0.3, 0.9), gain: 0.9 });
+    yield* saturate(buf, 1.8);
+    yield* reverb(buf, sr, { mix: 0.25, decay: 0.9 });
+  },
+  *hum(sr, buf, rand) {
+    // Force: the air sucked in, then a heavy slam.
+    const d = 0.3;
+    yield* noiseBand(buf, sr, rand, { dur: d, fc: (t) => 300 + 2500 * (t / d), q: 1, amp: (t) => Math.pow(t / d, 3), gain: 0.8 });
+    yield* voice(buf, sr, { freq: 58, start: d, dur: 0.45, gain: 1, attack: 0.002, tau: 0.12, partials: [[1, 1, 1], [2, 0.4, 0.6]], pitch: (t) => Math.pow(0.6, Math.min(1, t / 0.25)) });
+    yield* addNoise(buf, sr, rand, { gain: 1, tau: 0.02, bright: 0.25, delay: d });
+    yield* saturate(buf, 2.5);
+    yield* reverb(buf, sr, { mix: 0.15, decay: 0.5 });
+  },
+  *shimmer(sr, buf, rand) {
+    // Vitality: an upward run of bells on a pentatonic scale.
+    for (let i = 0; i < PENTA.length; i++) yield* bell(buf, sr, rand, PENTA[i], i * 0.07, 0.55, 0.3);
+    yield* reverb(buf, sr, { mix: 0.4, decay: 1.0 });
+  },
+  *rift(sr, buf, rand) {
+    // Void: a hollow sweep falling away into nothing, drained.
+    yield* noiseBand(buf, sr, rand, { dur: 0.85, fc: (t) => 4000 * Math.pow(100 / 4000, Math.min(1, t / 0.8)), q: 2, amp: (t) => envAt(t, 0.25, 0.3, 0.85), gain: 1 });
+    yield* voice(buf, sr, { freq: 220, dur: 0.85, gain: 0.3, attack: 0.2, tau: 0.5, pitch: (t) => Math.pow(0.25, Math.min(1, t / 0.8)) });
+    yield* reverb(buf, sr, { mix: 0.3, decay: 1.0, damp: 0.6 });
+  },
+  *bubble(sr, buf, rand) {
+    // Poison: venom drips, each sizzling where it lands.
+    for (const at of [0, 0.28, 0.55]) yield* voice(buf, sr, { freq: 700 + rand() * 300, start: at, dur: 0.08, gain: 0.6, attack: 0.002, tau: 0.025, pitch: (t) => 1 + 1.2 * Math.min(1, t / 0.06) });
+    for (const at of [0.03, 0.31, 0.58]) yield* noiseBand(buf, sr, rand, { start: at, dur: 0.3, fc: () => 5000, q: 1.2, amp: (t) => envAt(t, 0.01, 0.1, 0.3), gain: 0.35 });
+    yield* reverb(buf, sr, { mix: 0.15, decay: 0.45 });
+  },
+  *warble(sr, buf, rand) {
+    // Mental: breathy whispers echoing away.
+    for (const [at, g] of [[0, 1], [0.18, 0.6], [0.36, 0.36], [0.54, 0.2]]) yield* noiseBand(buf, sr, rand, { start: at, dur: 0.25, fc: (t) => 1800 + 1200 * Math.sin(TAU * 8 * t), q: 3, amp: (t) => envAt(t, 0.03, 0.1, 0.25), gain: g });
+    yield* reverb(buf, sr, { mix: 0.45, decay: 1.0 });
   },
   *ethereal(sr, buf, rand) {
-    // Spirit: an airy, choir-like "aah" fading in and out, with breath in it.
-    const airy = { attack: 0.14, tau: 0.6, partials: [[1, 1, 1], [2, 0.25, 0.7], [3, 0.1, 0.5]], detune: [-6, 0, 7], vib: 0.01, vibRate: 4.5, vibDelay: 0.1 };
-    yield* voice(buf, sr, { ...airy, freq: 659.25, dur: 1.0, gain: 0.6 });
-    yield* voice(buf, sr, { ...airy, freq: 987.75, start: 0.06, dur: 0.94, gain: 0.4 });
-    yield* noiseBand(buf, sr, rand, { dur: 1.0, fc: () => 1300, q: 2.2, amp: (t) => envAt(t, 0.15, 0.55, 1.0), gain: 0.2 });
-    yield* reverb(buf, sr, { mix: 0.45, decay: 1.1 });
+    // Spirit: a whispering swirl of breath, rising and falling.
+    yield* noiseBand(buf, sr, rand, { dur: 1.0, fc: (t) => 1500 + 1000 * Math.sin(TAU * 2.5 * t), q: 4, amp: (t) => envAt(t, 0.15, 0.5, 1.0) * (0.6 + 0.4 * Math.sin(TAU * 5 * t)), gain: 1 });
+    yield* noiseBand(buf, sr, rand, { dur: 1.0, fc: () => 5000, q: 1, amp: (t) => envAt(t, 0.2, 0.4, 1.0), gain: 0.15 });
+    yield* reverb(buf, sr, { mix: 0.5, decay: 1.1 });
   },
   *squelch(sr, buf, rand) {
-    // Bleed: a wet hit, then a few drips.
-    yield* noiseBand(buf, sr, rand, { dur: 0.22, fc: (t) => 1600 * Math.exp(-t / 0.05) + 180, q: 1, amp: (t) => envAt(t, 0.004, 0.07, 0.22), gain: 0.9 });
-    yield* voice(buf, sr, { freq: 170, dur: 0.2, gain: 0.55, attack: 0.005, tau: 0.06, partials: [[1, 1, 1], [1.5, 0.3, 0.6]], pitch: (t) => Math.pow(0.45, Math.min(1, t / 0.16)) });
-    for (const at of [0.26, 0.41, 0.52]) {
-      yield* voice(buf, sr, { freq: 900 + rand() * 400, start: at, dur: 0.06, gain: 0.25, attack: 0.002, tau: 0.02, pitch: (t) => 1 + 0.8 * Math.min(1, t / 0.04) });
-    }
+    // Bleed: a wet spurt.
+    yield* noiseBand(buf, sr, rand, { dur: 0.45, fc: (t) => 700 + 400 * Math.sin(TAU * 11 * t), q: 1.2, amp: (t) => envAt(t, 0.01, 0.15, 0.45) * (0.6 + 0.4 * rand()), gain: 1 });
+    yield* voice(buf, sr, { freq: 140, dur: 0.25, gain: 0.5, attack: 0.005, tau: 0.08, pitch: (t) => Math.pow(0.6, Math.min(1, t / 0.2)) });
     yield* reverb(buf, sr, { mix: 0.1, decay: 0.35 });
   },
   *knock(sr, buf, rand) {
-    // Physical: one solid, weighty knock.
+    // Physical (a theme or rule may still pick it): one solid, weighty knock.
     yield* addModes(buf, sr, [[170, 0.06, 1], [410, 0.035, 0.5], [880, 0.016, 0.25]]);
     yield* noiseBand(buf, sr, rand, { dur: 0.08, fc: () => 500, q: 0.8, amp: (t) => Math.exp(-t / 0.015), gain: 0.7 });
     yield* voice(buf, sr, { freq: 95, dur: 0.3, gain: 0.6, attack: 0.002, tau: 0.08, pitch: (t) => Math.pow(0.7, Math.min(1, t / 0.15)) });
     yield* saturate(buf, 1.5);
     yield* reverb(buf, sr, { mix: 0.1, decay: 0.35 });
+  },  *blaze(sr, buf, rand) {
+    // Fire: a whoomph of ignition, then crackling.
+    yield* noiseBand(buf, sr, rand, { dur: 0.6, fc: (t) => 200 + 1000 * Math.min(1, t / 0.08), q: 0.6, amp: (t) => envAt(t, 0.03, 0.18, 0.6), gain: 1 });
+    yield* voice(buf, sr, { freq: 70, dur: 0.4, gain: 0.6, attack: 0.02, tau: 0.12, pitch: (t) => 0.8 + 0.3 * Math.min(1, t / 0.08) });
+    yield* clicks(buf, sr, rand, { count: 30, from: 0.05, to: 0.85, gain: 0.8, fade: (t) => 1 - t / 0.9 });
+    yield* saturate(buf, 1.8);
+    yield* reverb(buf, sr, { mix: 0.15, decay: 0.5 });
+  },  *bolt(sr, buf, rand) {
+    // Electricity: a thunder crack and its rumble.
+    yield* clicks(buf, sr, rand, { count: 60, from: 0, to: 0.05, gain: 1.4 });
+    yield* noiseBand(buf, sr, rand, { dur: 0.15, fc: () => 4000, q: 0.7, amp: (t) => Math.exp(-t / 0.025), gain: 1 });
+    yield* noiseBand(buf, sr, rand, { start: 0.03, dur: 0.95, fc: () => 120, q: 0.6, amp: (t) => envAt(t, 0.04, 0.35, 0.95) * (0.7 + 0.3 * Math.sin(TAU * 9 * t)), gain: 1 });
+    yield* saturate(buf, 5);
+    yield* reverb(buf, sr, { mix: 0.25, decay: 0.9 });
+  },  *tick(sr, buf, rand) {
+    // Precision: a sharp pinpoint tick on a small thud.
+    yield* noiseBand(buf, sr, rand, { dur: 0.02, fc: () => 4500, q: 2, amp: (t) => Math.exp(-t / 0.003), gain: 1 });
+    yield* voice(buf, sr, { freq: 90, dur: 0.3, gain: 0.8, attack: 0.002, tau: 0.08, pitch: (t) => Math.pow(0.7, Math.min(1, t / 0.15)) });
+    yield* reverb(buf, sr, { mix: 0.1, decay: 0.3 });
+  },
+  *hack(sr, buf, rand) {
+    // Slashing: a blade's swing, its gritty edge biting with a short steel ring, over a meaty thump.
+    const d = 0.1;
+    yield* noiseBand(buf, sr, rand, { dur: d + 0.02, fc: (t) => 500 + 1800 * (t / d), q: 0.8, amp: (t) => (t < d ? Math.pow(t / d, 2) : Math.max(0, 1 - (t - d) / 0.02)), gain: 0.7 });
+    yield* noiseBand(buf, sr, rand, { start: d - 0.01, dur: 0.2, fc: (t) => 3800 - 1600 * Math.min(1, t / 0.2), q: 3, amp: (t) => envAt(t, 0.004, 0.07, 0.2) * (0.7 + 0.3 * rand()), gain: 0.45 });
+    yield* voice(buf, sr, { freq: 1180, start: d, dur: 0.3, gain: 0.22, attack: 0.001, tau: 0.07, partials: [[1, 1, 1], [2.32, 0.6, 0.7], [3.71, 0.35, 0.5]] });
+    yield* addNoise(buf, sr, rand, { gain: 1.1, tau: 0.02, bright: 0.3, delay: d });
+    yield* voice(buf, sr, { freq: 85, start: d, dur: 0.3, gain: 0.9, attack: 0.002, tau: 0.08, partials: [[1, 1, 1], [2, 0.45, 0.6], [3, 0.2, 0.4]], pitch: (t) => Math.pow(0.6, Math.min(1, t / 0.2)) });
+    yield* saturate(buf, 2.4);
+    yield* reverb(buf, sr, { mix: 0.1, decay: 0.35 });
+  },
+  *skewer(sr, buf, rand) {
+    // Piercing: a hard point going in, a dense thock and a short wet tail.
+    yield* noiseBand(buf, sr, rand, { dur: 0.03, fc: () => 3000, q: 1.8, amp: (t) => Math.exp(-t / 0.004), gain: 0.8 });
+    yield* addModes(buf, sr, [[200, 0.04, 1], [480, 0.02, 0.45]], 0.004);
+    yield* addNoise(buf, sr, rand, { gain: 0.9, tau: 0.018, bright: 0.25, delay: 0.004 });
+    yield* voice(buf, sr, { freq: 120, dur: 0.22, gain: 0.8, attack: 0.002, tau: 0.06, partials: [[1, 1, 1], [1.5, 0.3, 0.6]], pitch: (t) => Math.pow(0.5, Math.min(1, t / 0.16)) });
+    yield* noiseBand(buf, sr, rand, { start: 0.03, dur: 0.18, fc: (t) => 1300 * Math.exp(-t / 0.05) + 200, q: 1, amp: (t) => envAt(t, 0.004, 0.06, 0.18), gain: 0.6 });
+    yield* saturate(buf, 2.4);
+    yield* reverb(buf, sr, { mix: 0.08, decay: 0.3 });
+  },
+  *punch(sr, buf, rand) {
+    // Bludgeoning: a deep, gritty punch with air in it.
+    yield* voice(buf, sr, { freq: 58, dur: 0.4, gain: 1, attack: 0.003, tau: 0.09, partials: [[1, 1, 1], [2, 0.6, 0.6], [3, 0.3, 0.4]], pitch: (t) => Math.pow(0.6, Math.min(1, t / 0.2)) });
+    yield* noiseBand(buf, sr, rand, { dur: 0.2, fc: (t) => 500 * Math.exp(-t / 0.05) + 150, q: 0.7, amp: (t) => envAt(t, 0.003, 0.05, 0.2), gain: 0.9 });
+    yield* noiseBand(buf, sr, rand, { start: 0.02, dur: 0.18, fc: () => 1200, q: 0.8, amp: (t) => envAt(t, 0.01, 0.05, 0.18), gain: 0.3 });
+    yield* saturate(buf, 3);
+    yield* reverb(buf, sr, { mix: 0.08, decay: 0.3 });
   },
   // The dice pet's voice: small, soft-attacked and bright without being shrill.
   *petHappy(sr, buf) {
@@ -655,8 +675,9 @@ const RESULT = {
     yield* voice(buf, sr, { ...o, freq: 620, start: 0.19, dur: 0.2, pitch: (t) => 1 + 0.1 * Math.sin(Math.min(1, t / 0.2) * Math.PI) - 0.2 * (t / 0.2) });
   },
   *petWhoa(sr, buf, rand) {
-    // Slashing: a blade's swish past it, and a startled "whoa!".
-    yield* noiseBand(buf, sr, rand, { dur: 0.16, fc: (t) => 1500 + 9000 * (t / 0.16), q: 2, amp: (t) => envAt(t, 0.02, 0.06, 0.16), gain: 0.5 });
+    // Slashing: a blade's heavy swish past it, its bite, and a startled "whoa!".
+    yield* noiseBand(buf, sr, rand, { dur: 0.16, fc: (t) => 500 + 2500 * (t / 0.16), q: 0.9, amp: (t) => envAt(t, 0.03, 0.06, 0.16), gain: 0.55 });
+    yield* noiseBand(buf, sr, rand, { start: 0.1, dur: 0.05, fc: () => 600, q: 0.8, amp: (t) => Math.exp(-t / 0.012), gain: 0.5 });
     yield* voice(buf, sr, { freq: 560, start: 0.12, dur: 0.3, gain: 0.75, attack: 0.02, tau: 0.18, partials: [[1, 1, 1], [2, 0.3, 0.6]], pitch: (t) => 0.85 + 0.35 * Math.sin(Math.min(1, t / 0.3) * Math.PI) });
   },
   *petYip(sr, buf) {
@@ -752,17 +773,23 @@ const RESULT_DUR = {
   crackle: 1.1,
   zap: 0.5,
   boom: 1.5,
-  frost: 0.95,
-  hiss: 0.95,
-  ring: 1.1,
-  hum: 0.9,
+  frost: 1,
+  hiss: 1,
+  ring: 1,
+  hum: 0.8,
   shimmer: 1.1,
-  rift: 1.05,
+  rift: 0.9,
   bubble: 0.9,
-  warble: 1.0,
-  ethereal: 1.1,
-  squelch: 0.65,
+  warble: 1,
+  ethereal: 1,
+  squelch: 0.5,
   knock: 0.45,
+  blaze: 0.9,
+  bolt: 1,
+  tick: 0.4,
+  hack: 0.55,
+  skewer: 0.4,
+  punch: 0.45,
   petHappy: 0.45,
   petSad: 0.6,
   petHappy2: 0.48,
@@ -808,14 +835,23 @@ const PET_PEAK = 0.55;
 const RESULT_PEAK = {
   ...Object.fromEntries(RESULT_SOUNDS.filter((n) => n.startsWith('pet')).map((n) => [n, PET_PEAK])),
   // the damage landings, levelled to about the zap's loudness (the dense ones peak lower)
-  rift: 0.4,
-  hum: 0.48,
-  warble: 0.52,
-  ethereal: 0.53,
-  bubble: 0.62,
+  rift: 0.9,
+  hum: 0.69,
+  warble: 0.95,
+  ethereal: 0.77,
+  bubble: 0.83,
   knock: 0.7,
-  hiss: 0.72,
-  shimmer: 0.75,
+  hack: 0.76,
+  skewer: 0.63,
+  punch: 0.57,
+  hiss: 0.84,
+  shimmer: 0.82,
+  frost: 0.77,
+  ring: 0.9,
+  squelch: 0.95,
+  blaze: 0.72,
+  bolt: 0.95,
+  tick: 0.95,
 };
 
 function* resultGen(name, sampleRate) {

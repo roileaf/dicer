@@ -588,7 +588,9 @@ describe('build', () => {
     // 2026-12-06.
     // A GM hides pets for a player (a stream user): their pet flag's showPets / showOthersPets beat
     // their own settings in getSetting: owner approved +167 B (55,024 -> 55,191), 2026-12-09.
-    expect(growth).toBeLessThanOrEqual(55_191);
+    // Slashing, piercing and bludgeoning land with their own sounds (damage-themes.js PHYSICAL; the
+    // sounds are in the lazy synth chunk): owner approved +195 B (55,191 -> 55,386), 2026-12-09.
+    expect(growth).toBeLessThanOrEqual(55_386);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

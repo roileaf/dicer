@@ -161,7 +161,7 @@ describe('previewSpec', () => {
     const theme = DAMAGE_THEMES.fire;
     const plain = mod.previewSpec('fire', theme, undefined);
     expect(plain.options).toMatchObject({ type: 'd6', appearance: theme.appearance, soundMaterial: 'glass' });
-    expect(plain.fx).toMatchObject({ ruleId: 'damage:fire', effect: { id: 'embers' }, sound: { builtin: 'crackle' } });
+    expect(plain.fx).toMatchObject({ ruleId: 'damage:fire', effect: { id: 'embers' }, sound: { builtin: 'blaze' } });
     const custom = mod.previewSpec('fire', theme, { src: 'a.ogg', volume: 0.5 });
     expect(custom.fx.sound).toEqual({ src: 'a.ogg', volume: 0.5 });
     expect(custom.fx.effect).toEqual({ id: 'embers' });
