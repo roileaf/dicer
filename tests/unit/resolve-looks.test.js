@@ -108,6 +108,62 @@ test('two authors in one roll resolve independently', () => {
   expect(look(resolver, term(20), 'b').appearance).toBe(CRYSTAL);
 });
 
+describe('Dice So Nice roles (addRole detectors): Daggerheart duality dice', () => {
+  const HOPE = { name: 'dh-hope', foreground: '#ffffff', background: '#ffe760', outline: '#000000', edge: '#ffffff', texture: 'none', material: 'metal' };
+  const FEAR = { name: 'dh-fear', foreground: '#000000', background: '#0032b1', outline: '#ffffff', edge: '#000000', texture: 'none', material: 'metal' };
+  const role = (id, mod, colorset, extra = {}) => ({
+    id,
+    dieTypes: ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'],
+    detectors: { modifiers: [mod] },
+    defaults: { global: { colorset, system: 'standard' } },
+    ...extra,
+  });
+  async function duality(opts = {}) {
+    const made = make(opts);
+    await made.registry.addColorset(HOPE);
+    await made.registry.addColorset(FEAR);
+    made.registry.addRole(role('hope', 'h', 'dh-hope'), { package: 'daggerheart' });
+    made.registry.addRole(role('fear', 'f', 'dh-fear'), { package: 'daggerheart' });
+    return made;
+  }
+  const hopeLook = colorsetNameToAppearance;
+
+  test("the Hope die ('h') and the Fear die ('f') wear their roles' colorsets, over the author's look", async () => {
+    const { registry, resolver } = await duality({ users: { u: user({ global: { look: 'ruby-classic' } }) } });
+    const hope = look(resolver, term(12, { modifiers: ['h'] }), 'u');
+    const fear = look(resolver, term(12, { modifiers: ['f'] }), 'u');
+    expect(hope.appearance).toEqual(hopeLook('dh-hope', registry, 0));
+    expect(fear.appearance).toEqual(hopeLook('dh-fear', registry, 0));
+    expect(hope.appearance).not.toEqual(fear.appearance);
+    expect(hope.system).toBe('standard');
+  });
+  test('a plain die and modifiers that only start alike (kh, r1) keep the author look', async () => {
+    const { resolver } = await duality({ users: { u: user({ global: { look: 'ruby-classic' } }) } });
+    expect(look(resolver, term(20), 'u').appearance).toBe(RUBY);
+    expect(look(resolver, term(20, { modifiers: ['kh1', 'r1'] }), 'u').appearance).toBe(RUBY);
+  });
+  test('options.dsnRole names the role; a colorset on the term still wins', async () => {
+    const { registry, resolver } = await duality();
+    expect(look(resolver, term(12, { options: { dsnRole: 'fear' } }), 'u').appearance).toEqual(hopeLook('dh-fear', registry, 0));
+    const explicit = look(resolver, term(12, { modifiers: ['h'], options: { colorset: 'fire' } }), 'u');
+    expect(explicit.appearance).toEqual(fire);
+  });
+  test("a die type the role leaves out, a deleted role, or a role colorset nobody registered is not dressed", async () => {
+    const { registry, resolver } = await duality();
+    expect(look(resolver, term(100, { modifiers: ['h'] }), 'u').appearance).toEqual(DEFAULT_APPEARANCE);
+    registry.addRole(role('ghost', 'g', 'nope'));
+    expect(look(resolver, term(12, { modifiers: ['g'] }), 'u').appearance).toEqual(DEFAULT_APPEARANCE);
+    registry.addRole({ ...role('fear', 'f', 'dh-fear'), deleted: true });
+    expect(look(resolver, term(12, { modifiers: ['f'] }), 'u').appearance).toEqual(DEFAULT_APPEARANCE);
+  });
+  test("a die type's own defaults go over the role's global ones", async () => {
+    const { registry, resolver } = await duality();
+    registry.addRole(role('adv', 'a', 'dh-hope', { defaults: { global: { colorset: 'dh-hope' }, d6: { colorset: 'dh-fear' } } }));
+    expect(look(resolver, term(6, { modifiers: ['a'] }), 'u').appearance).toEqual(hopeLook('dh-fear', registry, 0));
+    expect(look(resolver, term(8, { modifiers: ['a'] }), 'u').appearance).toEqual(hopeLook('dh-hope', registry, 0));
+  });
+});
+
 describe('systems and presets', () => {
   test('a pf2e preset attaches its model and consults the faces seam', async () => {
     const facesFor = vi.fn(() => undefined);

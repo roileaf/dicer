@@ -265,6 +265,10 @@ export function createFxResolver({
           userId: rollerId ?? undefined,
           outcome,
         };
+        // A die the system tagged for a Dice So Nice trigger (options.sfx {id, result}: Daggerheart's
+        // Hope, Fear or critical) also matches rules on that trigger and result.
+        const sfx = isObj(term) && isObj(term.options) && term.options.sfx;
+        const tagged = isObj(sfx) && sfx.id && { ...die, type: sfx.id, dsnType: sfx.id, label: String(sfx.result) };
         const fx = [];
         if (landing || custom) {
           fx.push({
@@ -279,7 +283,7 @@ export function createFxResolver({
         }
         for (const rule of dieRules) {
           if (!fxOn && !(typeof rule.macro === 'string' && rule.macro)) continue;
-          if (!safe(() => matchRule(rule, die), false)) continue;
+          if (!safe(() => matchRule(rule, die) || (tagged && matchRule(rule, tagged)), false)) continue;
           if (!fxOn) {
             // Effects off: the roller's macro still runs, with no effect, sound or slow motion.
             fx.push({
@@ -330,6 +334,9 @@ export function createFxResolver({
  */
 export function dicerRules({ animater = false } = {}) {
   const rules = [{ id: 'dicer-attack-glint', name: 'Attack dice glint', die: 'd20', context: { role: 'attack' }, effect: { id: 'glint' } }];
+  // Daggerheart's duality dice (the die the system tags with options.sfx: Hope, Fear, or both on a critical)
+  for (const [label, id, color, sound] of [['hope', 'sparkles', '#ffe760'], ['fear', 'smoke', '#2b3f9e'], ['critical', 'celebrate', '#ffe27a', 'fanfare']])
+    rules.push({ id: 'dicer-duality-' + label, name: 'Daggerheart: ' + label, die: 'daggerheart-duality-trigger', result: { kind: 'label', label }, effect: { id, color }, sound: sound && { builtin: sound } });
   if (animater)
     rules.push(
       { id: 'dicer-animater-crit', name: 'Animater: critical success', die: 'd20', outcome: 'critical-success', moment: { kind: 'pulse', colour: '#ffcf4a', strength: 0.35 } },

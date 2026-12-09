@@ -129,6 +129,12 @@ describe('registry', () => {
     expect(reg.getSFXModes()).toEqual({ Boom: 'Boom FX' });
   });
 
+  test("addSFXTrigger keeps an {id, name} result (Daggerheart's duality trigger) by its id", () => {
+    const { reg } = make();
+    reg.addSFXTrigger('dh', 'Duality', [{ id: 'hope', name: 'With Hope' }, 'fear', 3]);
+    expect(reg.sfxTriggers.get('dh')).toEqual({ id: 'dh', name: 'Duality', results: ['hope', 'fear', 3] });
+  });
+
   test('baseShape and addDiceShape aliases', async () => {
     const { reg, warn } = make();
     expect(reg.baseShape('d20')).toBe('d20');

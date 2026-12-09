@@ -1113,6 +1113,13 @@ describe('trigger editor helpers (Task 12)', () => {
     expect(ctx.modes).toEqual({ myfx: 'My Fx' });
     expect(Array.isArray(ctx.diceTypes)).toBe(true);
   });
+
+  test('_triggerContext lists {id, name} trigger results by id', () => {
+    const registry = createRegistry();
+    registry.addSFXTrigger('dh', 'Duality', [{ id: 'hope', name: 'With Hope' }, { id: 'fear', name: 'With Fear' }]);
+    const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry });
+    expect(a._triggerContext().triggers).toEqual([{ id: 'dh', name: 'Duality', results: ['hope', 'fear'] }]);
+  });
 });
 
 describe('_throwLook', () => {

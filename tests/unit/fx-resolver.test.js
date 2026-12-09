@@ -288,6 +288,19 @@ test('label rules read the face label of the look partial (index of the value in
   expect(plan(r, rollOf(4))[0].fx).toBeUndefined();
 });
 
+test("a die tagged with options.sfx (Daggerheart's Hope/Fear/critical) matches rules on that trigger and result", () => {
+  const rule = (id, label) => ({ id, die: 'daggerheart-duality-trigger', result: label ? { kind: 'label', label } : undefined, sound: { builtin: 'x' } });
+  const r = make({ getWorldRules: () => [rule('hope', 'hope'), rule('crit', 'critical'), rule('any')] });
+  const dualityDie = (result, sfx) => ({
+    dice: [{ faces: 12, modifiers: ['h'], options: sfx ? { sfx } : {}, results: [{ result, active: true }] }],
+  });
+  const ids = (roll) => (plan(r, roll)[0].fx ?? []).map((f) => f.ruleId);
+  expect(ids(dualityDie(9, { id: 'daggerheart-duality-trigger', result: 'hope' }))).toEqual(['hope', 'any']);
+  expect(ids(dualityDie(7, { id: 'daggerheart-duality-trigger', result: 'critical' }))).toEqual(['crit', 'any']);
+  expect(ids(dualityDie(3))).toEqual([]);
+  expect(ids(dualityDie(3, { id: 'other-trigger', result: 'hope' }))).toEqual([]);
+});
+
 test('composeDecorateFor: looks first, fx never overrides a look field; a throwing fx keeps the look', () => {
   const looks = {
     decorate: () => () => ({ appearance: { tag: 'look' }, damageType: 'look-wins' }),
@@ -910,16 +923,33 @@ describe("Dicer's ready-made rules and Animater moments", () => {
   test('attack d20s glint; with Animater, crits pulse and fumbles shake (module rules a GM can switch off)', async () => {
     const { dicerRules } = await import('../../src/effects/fx-resolver.js');
     const plain = dicerRules();
-    expect(plain.map((r) => r.id)).toEqual(['dicer-attack-glint']);
+    expect(plain.map((r) => r.id)).toEqual(['dicer-attack-glint', 'dicer-duality-hope', 'dicer-duality-fear', 'dicer-duality-critical']);
     expect(plain[0]).toMatchObject({ source: 'module', die: 'd20', context: { role: 'attack' }, effect: { id: 'glint' } });
     const withAnimater = dicerRules({ animater: true });
-    expect(withAnimater.map((r) => [r.outcome, r.moment?.kind])).toEqual([['any', undefined], ['critical-success', 'pulse'], ['critical-failure', 'shake']]);
+    expect(withAnimater.slice(-2).map((r) => [r.outcome, r.moment?.kind])).toEqual([['critical-success', 'pulse'], ['critical-failure', 'shake']]);
     const { createRegistry } = await import('../../src/compat/registry.js');
     let on = false;
     const get = moduleRulesOf(createRegistry(), warn, { hasAnimater: () => on });
-    expect(get().map((r) => r.id)).toEqual(['dicer-attack-glint']);
+    expect(get().map((r) => r.id)).toEqual(['dicer-attack-glint', 'dicer-duality-hope', 'dicer-duality-fear', 'dicer-duality-critical']);
     on = true;
     expect(get().map((r) => r.id)).toContain('dicer-animater-crit');
+  });
+
+  test("Daggerheart duality: Hope sparkles gold, Fear smokes blue, a critical celebrates on both dice", async () => {
+    const { dicerRules } = await import('../../src/effects/fx-resolver.js');
+    const r = make({ getWorldRules: () => [], getModuleRules: () => dicerRules() });
+    const roll = (hope, fear, h, f) => ({
+      dice: [
+        { faces: 12, modifiers: ['h'], options: h ? { sfx: { id: 'daggerheart-duality-trigger', result: h } } : {}, results: [{ result: hope, active: true }] },
+        { faces: 12, modifiers: ['f'], options: f ? { sfx: { id: 'daggerheart-duality-trigger', result: f } } : {}, results: [{ result: fear, active: true }] },
+      ],
+    });
+    const fx = (dice) => dice.map((d) => (d.fx ?? []).map((x) => [x.ruleId, x.effect?.id, x.effect?.color, x.sound?.builtin]));
+    expect(fx(plan(r, roll(9, 4, 'hope')))).toEqual([[['dicer-duality-hope', 'sparkles', '#ffe760', undefined]], []]);
+    expect(fx(plan(r, roll(3, 8, null, 'fear')))).toEqual([[], [['dicer-duality-fear', 'smoke', '#2b3f9e', undefined]]]);
+    const crit = [['dicer-duality-critical', 'celebrate', '#ffe27a', 'fanfare']];
+    expect(fx(plan(r, roll(6, 6, 'critical', 'critical')))).toEqual([crit, crit]);
+    expect(fx(plan(r, { dice: [{ faces: 12, options: {}, results: [{ result: 12, active: true }] }] }))).toEqual([[]]);
   });
 
   test('a moment plays once per roll and rule, however many dice match; a throwing player only warns', () => {

@@ -1926,6 +1926,22 @@ body.theme-light :is(.dicer-theme-browser, .dicer-trigger-editor, .dicer-damage-
     0 0 9px color-mix(in srgb, var(--dicer-ct-flat) 45%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
+/* The Duality tile (Daggerheart): Hope gold over Fear blue, its d12 in Hope gold. */
+.dicer-chat-tray .dicer-chat-tray-duality {
+  --dicer-ct-flat: #ffe760;
+  background: linear-gradient(135deg, rgba(255, 231, 96, 0.28), rgba(0, 50, 177, 0.35));
+}
+.dicer-chat-tray .dicer-chat-tray-duality:hover {
+  background: linear-gradient(135deg, rgba(255, 231, 96, 0.45), rgba(0, 50, 177, 0.55));
+}
+.dicer-chat-tray .dicer-chat-tray-duality svg {
+  width: 22px;
+  height: 22px;
+  fill: rgba(0, 50, 177, 0.6);
+  stroke: #ffe760;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
 /* A flat check card's result, coloured as pf2e colours a degree of success (its own rules win where loaded). */
 .chat-message .dicer-flat-result .criticalSuccess {
   color: var(--color-pf-text-critical-success, #1f6fd6);

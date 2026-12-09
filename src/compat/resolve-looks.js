@@ -1,6 +1,7 @@
 /**
  * Decides what each die looks like. The first matching rule wins, per term:
  *   1. term.options.appearance   2. term.options.colorset
+ *   2b. the default colorset of the Dice So Nice role the term plays (addRole detectors: options.dsnRole or a modifier)
  *   3. the damage theme of the term's damage type (P4-D3; also sets soundMaterial): the viewer's own
  *      override, else the damage looks of the theme the die would wear (its own `damage` map), else the world's
  *   3b. the term's flavor as a colorset name (only with no damage theme: a [fire] damage die is themed)
@@ -51,6 +52,22 @@ export function bodyTint(c) {
 }
 
 const systemOf = (v) => (isPlainObject(v) && typeof v.system === 'string' && v.system ? v.system : null);
+
+/**
+ * The default colorset of the Dice So Nice role (addRole) a term plays, or null: options.dsnRole
+ * names the role, else a modifier's leading letters that the role lists in detectors.modifiers
+ * (Daggerheart's Hope die carries 'h', its Fear die 'f'). Its die type's defaults go over its global ones.
+ */
+export function roleAppearance(term, type, registry, index) {
+  const id = term.options && term.options.dsnRole;
+  const keys = Array.isArray(term.modifiers) ? term.modifiers.map((m) => /^[a-z]*/.exec(String(m).toLowerCase())[0]) : [];
+  const role = (registry.getRoles ? registry.getRoles() : []).find(
+    (r) => !r.deleted && (id ? r.id === id : keys.some((k) => k && r.detectors && [].concat(r.detectors.modifiers).includes(k))),
+  );
+  if (!role || (Array.isArray(role.dieTypes) && !role.dieTypes.includes(type))) return null;
+  const d = role.defaults || {};
+  return colorsetNameToAppearance({ ...d.global, ...d[type] }.colorset, registry, index);
+}
 
 /**
  * @param {object} deps
@@ -182,6 +199,8 @@ export function createLookResolver({
     if (!appearance) {
       appearance = colorsetNameToAppearance(options.colorset, registry, index);
     }
+    // 2b. A Dice So Nice role's default colorset (addRole): a Daggerheart Hope or Fear die.
+    appearance ||= roleAppearance(term, type, registry, index);
     // The damage theme (P4-D3): after explicit colorsets, before actor/user looks. It also beats a
     // flavor colorset: PF2e and 5e flavor each damage die with its type ([fire]), which would
     // otherwise match the flat built-in colorset of that name.

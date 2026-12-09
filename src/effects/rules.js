@@ -325,9 +325,10 @@ export function dsnDefaultsToRules(list, triggers, warn = console.warn) {
       let result = { kind: 'any' };
       let outcome = 'any';
       if (text === 'max' || text === 'min') result = { kind: text };
+      // a trigger's own result (Daggerheart's "critical") before the outcome of that name
+      else if (labels.includes(text)) result = { kind: 'label', label: text };
       else if (DSN_OUTCOMES[text]) outcome = DSN_OUTCOMES[text];
       else if (text.trim() !== '' && Number.isFinite(Number(text))) result = { kind: 'value', value: Number(text) };
-      else if (labels.includes(text)) result = { kind: 'label', label: text };
       else {
         if (!warned.has(text)) {
           warned.add(text);

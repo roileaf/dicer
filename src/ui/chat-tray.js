@@ -157,6 +157,7 @@ export async function rollDuality(adv = 0) {
   const api = dualityApi();
   if (!api) return false;
   const config = await api.Move.build({
+    title: loc('DICER.ChatTray.Duality'),
     roll: { type: 'trait', trait: null, difficulty: undefined, advantage: adv || undefined },
     skips: { resources: false, triggers: false },
   });
@@ -339,8 +340,18 @@ function build() {
       h('span', { class: 'dicer-chat-tray-name', text: loc('DICER.ChatTray.Flat') }),
     ]),
   );
+  // Daggerheart: one click opens the system's Duality roll (Hope and Fear), with the tray's advantage.
+  const duo =
+    keep?.kind === 'duality' && dualityApi()
+      ? [
+          h('button', tip({ type: 'button', class: 'dicer-chat-tray-flat dicer-chat-tray-duality', 'data-act': 'duality' }, loc('DICER.ChatTray.DualityHint')), [
+            h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', html: DIE_SHAPES.d12 }),
+            h('span', { class: 'dicer-chat-tray-name', text: loc('DICER.ChatTray.DualityTile') }),
+          ]),
+        ]
+      : [];
   return h('section', { class: 'dicer-chat-tray', 'aria-label': loc('DICER.ChatTray.Label') }, [
-    h('div', { class: 'dicer-chat-tray-dice' }, [...dice, ...flats]),
+    h('div', { class: 'dicer-chat-tray-dice' }, [...dice, ...flats, ...duo]),
     bar,
   ]);
 }
@@ -391,20 +402,22 @@ function tint() {
 const modeOf = () => coreMode();
 const clear = () => (state = { ...state, counts: {}, modifier: 0, adv: 0 });
 
+/** The Duality tile, or Roll with a duality selection: the system's roll with the tray's advantage. */
+async function duality() {
+  const adv = state.adv;
+  clear();
+  paint();
+  try {
+    await rollDuality(adv);
+  } catch (err) {
+    console.warn('dicer: the chat dice tray could not roll duality', err);
+    globalThis.ui?.notifications?.warn(loc('DICER.Tray.Failed'));
+  }
+}
+
 /** Posts the formula as a normal Foundry roll (Dicer animates it as any roll). */
 async function roll() {
-  if (isDuality(state)) {
-    const adv = state.adv;
-    clear();
-    paint();
-    try {
-      if (await rollDuality(adv)) return;
-    } catch (err) {
-      console.warn('dicer: the chat dice tray could not roll duality', err);
-      globalThis.ui?.notifications?.warn(loc('DICER.Tray.Failed'));
-    }
-    return;
-  }
+  if (isDuality(state)) return duality();
   const formula = chatFormula(state);
   if (!formulaFromCounts(state.counts, 0)) return;
   const mode = modeOf();
@@ -811,6 +824,7 @@ function wire(root) {
       }
     } else if (t.dataset.act === 'clear') clear();
     else if (t.dataset.act === 'roll') return void roll();
+    else if (t.dataset.act === 'duality') return void duality();
     else if (t.dataset.flat) return void rollFlat(Number(t.dataset.flat));
     else return;
     paint();

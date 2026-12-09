@@ -807,6 +807,28 @@ describe('Daggerheart rolls Duality through the system pipeline', () => {
     expect(rollButton().dataset.tooltip).toContain('DICER.ChatTray.Duality:'); // cleared
   });
 
+  test('a Duality tile after the dice rolls the system Duality with the advantage, whatever is picked', async () => {
+    dockTray(undefined, vi.fn());
+    const tile = dock().querySelector('[data-act="duality"]');
+    expect(tile.classList.contains('dicer-chat-tray-duality')).toBe(true);
+    click(die('d8'));
+    click(dock().querySelector('[data-adv="-1"]'));
+    click(tile);
+    await flush();
+    expect(moveBuild).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'DICER.ChatTray.Duality', roll: expect.objectContaining({ advantage: -1 }) }),
+    );
+    expect(dualityBuild).toHaveBeenCalledTimes(1);
+    expect(made).toHaveLength(0);
+    expect(dock().querySelector('.dicer-chat-tray-die.has-dice')).toBeNull(); // cleared
+  });
+
+  test('no Duality tile without the system API or in another system', () => {
+    delete globalThis.CONFIG;
+    dockTray(undefined, vi.fn());
+    expect(dock().querySelector('[data-act="duality"]')).toBeNull();
+  });
+
   test('other dice roll as a plain formula', async () => {
     dockTray(undefined, vi.fn());
     click(die('d8'));

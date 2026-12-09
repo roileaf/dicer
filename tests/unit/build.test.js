@@ -590,7 +590,12 @@ describe('build', () => {
     // their own settings in getSetting: owner approved +167 B (55,024 -> 55,191), 2026-12-09.
     // Slashing, piercing and bludgeoning land with their own sounds (damage-themes.js PHYSICAL; the
     // sounds are in the lazy synth chunk): owner approved +195 B (55,191 -> 55,386), 2026-12-09.
-    expect(growth).toBeLessThanOrEqual(55_386);
+    // Daggerheart duality dice: a Dice So Nice role's colorset dresses its dice (resolve-looks.js
+    // roleAppearance: the Hope and Fear d12s) and a die tagged with options.sfx matches rules on that
+    // trigger (fx-resolver.js): owner approved +624 B (55,386 -> 56,010), 2026-12-09.
+    // Daggerheart duality default effects (fx-resolver.js dicerRules: Hope sparkles, Fear smoke, a
+    // critical celebrates; the effects are lazy): owner approved +286 B (56,010 -> 56,296), 2026-12-09.
+    expect(growth).toBeLessThanOrEqual(56_296);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));
