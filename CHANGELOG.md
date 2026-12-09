@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.19
+
+- **Daggerheart duality dice.** A duality roll throws two dice you can tell apart at a glance: the Hope d12 is warm white pearl with deep gold numbers and a gold trail, the Fear d12 deep violet glass with a glittering nebula and a violet trail. A Hope result lands in gold sparkles, a Fear result in violet smoke, and a critical (matching dice) celebrates on both dice with a fanfare; a GM can switch each off in the trigger editor. Rolls from character sheets, chat buttons and `/dr` all get them.
+- **A Duality tile in the chat dice tray** (Daggerheart worlds): one click rolls Hope and Fear at once, with the tray's Adv / Dis. Roll with no dice picked still opens Daggerheart's roll dialog for traits and experiences, and that dialog now has a title.
+- **Dice So Nice roles work.** A system's dice roles (`addRole`) give their dice the role's colours, and its `options.sfx` result tags (with or without names) fire trigger rules as in Dice So Nice; a trigger's own "critical" result is no longer read as a critical success.
+
 ## 1.5.18
 
 - **New damage landing sounds.** Slashing, piercing and bludgeoning no longer share one knock: a slash lands with a blade's swing and a gritty steel bite over a meaty thump, a pierce with a hard point and a wet thock, a blow with a deep, gritty punch. Every other damage type sounds new too: fire whooshes alight and crackles, cold is an icy gust, acid sizzles and gurgles, electricity is a thunder crack, sonic a shockwave, poison sizzling drips, force a heavy slam, vitality a run of bells, void a hollow drain, mental echoing whispers, spirit a whispering swirl, bleed a wet spurt and precision a sharp pinpoint tick. They all play at about the same loudness. The new sounds (Hack, Skewer, Punch, Blaze, Bolt, Tick) can be picked for trigger rules and themes; rules that use the older element sounds get the new versions, and the themes' Crackle, Zap and Thud celebrations are unchanged.
