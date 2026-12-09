@@ -1,15 +1,14 @@
 /**
  * Daggerheart's duality dice as real duality dice look (part of the lazy theme API chunk): the Hope
- * die pearly white glass with a pink-violet smoke inside, the Fear die deep violet glass with a
- * nebula, both with gold numbers and a trail in their colour. They replace the flat colorsets the
- * system gives its Dice So Nice roles; a role another package registered, or a world without the
- * system, is left as it is.
+ * die warm white pearl with a gold sheen and deep gold numbers (no violet: it read as Fear), the
+ * Fear die deep violet glass with a nebula and gold numbers, each with a trail in its colour.
+ * They replace the flat colorsets the system gives its Dice So Nice roles; a role another package
+ * registered, or a world without the system, is left as it is.
  */
 export const DUALITY_LOOKS = Object.freeze({
   hope: {
-    body: { type: 'resin', color: '#f6f2fb', color2: '#cbbfe6', roughness: 0.06 },
-    interior: { type: 'smoke', colors: ['#ff7ad9', '#a35cff'], density: 0.45 },
-    numbers: { fill: 'gold', color: '#e9b44c', depth: 0.55 },
+    body: { type: 'pearl', color: '#fbf6ec', color2: '#f2c76a', roughness: 0.2 },
+    numbers: { fill: 'gold', color: '#b8801a', depth: 0.65 },
     trail: { element: 'spirit', colors: ['#fff1b8', '#e9b44c'] },
   },
   fear: {
