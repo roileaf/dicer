@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.17
+
+- **A GM can hide pets for another player.** In the Your pet window, pick a player: Show pets and Show other players' pets now appear for them, and what you set wins over their own choice. Handy for a stream or display user with no settings menu. Thanks to camrun91.
+
 ## 1.5.16
 
 - **Built-in themes lost their looks with Ember Lunar Dice installed.** Since 1.5.12, one of Ember's dice sets made a dice shader fail to compile, on some computers such as Apple Silicon Macs. Dicer then dropped to low graphics and, after a second failure, drew every die plain for the rest of the session: Edgelight showed as black dice with white numbers. Dicer now skips that set's shader change on its own dice, and every theme keeps its look. Thanks to Garry (Yenben).
