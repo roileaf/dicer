@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.18
+
+- **New damage landing sounds.** Slashing, piercing and bludgeoning no longer share one knock: a slash lands with a blade's swing and a gritty steel bite over a meaty thump, a pierce with a hard point and a wet thock, a blow with a deep, gritty punch. Every other damage type sounds new too: fire whooshes alight and crackles, cold is an icy gust, acid sizzles and gurgles, electricity is a thunder crack, sonic a shockwave, poison sizzling drips, force a heavy slam, vitality a run of bells, void a hollow drain, mental echoing whispers, spirit a whispering swirl, bleed a wet spurt and precision a sharp pinpoint tick. They all play at about the same loudness. The new sounds (Hack, Skewer, Punch, Blaze, Bolt, Tick) can be picked for trigger rules and themes; rules that use the older element sounds get the new versions, and the themes' Crackle, Zap and Thud celebrations are unchanged.
+- **The pet's slashing reaction** has a deeper, fuller swish.
+
 ## 1.5.17
 
 - **A GM can hide pets for another player.** In the Your pet window, pick a player: Show pets and Show other players' pets now appear for them, and what you set wins over their own choice. Handy for a stream or display user with no settings menu. Thanks to camrun91.
