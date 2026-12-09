@@ -803,6 +803,7 @@ describe('Daggerheart rolls Duality through the system pipeline', () => {
       expect.objectContaining({ roll: expect.objectContaining({ type: 'trait', advantage: 1 }) }),
     );
     expect(dualityBuild).toHaveBeenCalledWith({ built: moveBuild.mock.calls[0][0] });
+    expect(moveBuild.mock.calls[0][0]).not.toHaveProperty('event'); // Roll keeps the system's dialog
     expect(made).toHaveLength(0); // no plain roll
     expect(rollButton().dataset.tooltip).toContain('DICER.ChatTray.Duality:'); // cleared
   });
@@ -816,7 +817,11 @@ describe('Daggerheart rolls Duality through the system pipeline', () => {
     click(tile);
     await flush();
     expect(moveBuild).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'DICER.ChatTray.Duality', roll: expect.objectContaining({ advantage: -1 }) }),
+      expect.objectContaining({
+        title: 'DICER.ChatTray.Duality',
+        event: { shiftKey: true }, // the system's shift-click: no dialog
+        roll: expect.objectContaining({ advantage: -1 }),
+      }),
     );
     expect(dualityBuild).toHaveBeenCalledTimes(1);
     expect(made).toHaveLength(0);
