@@ -4,7 +4,7 @@
  * number field on the front face, in the colours of the player's own dice look, and the chat button
  * that switches a player's dice between typing them in (Foundry's `manual` method) and rolling them.
  */
-import { HAND_DICE } from '../hand/shell.js';
+import { HAND_DICE, handAllowed } from '../hand/shell.js';
 import { readableNumbers, visibleBodyColor } from '../look/contrast.js';
 
 export const MANUAL_KEYS = [...HAND_DICE, 'default'];
@@ -235,6 +235,14 @@ export const MANUAL_CSS = `
 .dicer-chat-tray-bar > .dicer-manual-toggle[aria-pressed="true"] {
   border-color: var(--dicer-ct-accent);
   color: var(--dicer-ct-accent);
+}
+.dicer-manual-toggle[data-mode="manual"] {
+  --dicer-ct-accent: #e0524a;
+  color: #e0524a;
+}
+.dicer-manual-toggle[data-mode="hand"] {
+  --dicer-ct-accent: #f0a63a;
+  color: #f0a63a;
 }
 .dicer-manual-toggle.dicer-manual-locked {
   opacity: 0.55;
@@ -473,39 +481,85 @@ export function syncManual(syncHand) {
   return (queue = queue.then(applyManual));
 }
 
-/** The button: flips manualEntry (its change switches the dice), unless the GM locked it. */
-export async function toggleManual() {
+/** The switch's modes, in the order a click steps through them. */
+export const MODES = ['auto', 'manual', 'hand'];
+
+const get = (key) => setting(key);
+/** Rolling by hand is required for this user: their rolls are thrown, whatever "All rolls" says. */
+const required = () => setting('handRollsRequired', false) === true && handAllowed(game.user, get);
+/** This user's "All rolls" under Roll by hand (theirs, else the world's): 'off', 'ask' or 'always'. */
+const allRolls = () => setting('handRolls', '') || setting('rollFiltersDefault', {})?.hand?.all || 'off';
+
+/** The modes this user can switch to: auto unless hand rolls are required, hand when they may throw. */
+export function modesHere() {
+  return MODES.filter((m) => (m === 'auto' ? !required() : m === 'hand' ? handAllowed(game.user, get) : true));
+}
+
+/** The mode now: typed in (manualEntry), thrown by hand (required, or "All rolls" ask or always), else automatic. */
+export function currentMode() {
+  if (wanted()) return 'manual';
+  return required() || (handAllowed(game.user, get) && /^(ask|always)$/.test(allRolls())) ? 'hand' : 'auto';
+}
+
+/**
+ * Switches to `mode`: manual sets manualEntry (its change switches the dice), hand sets "All rolls"
+ * to always, auto sets it to off. A GM's BBMM lock on manualEntry, or a missing Make Manual Rolls
+ * permission, stops a switch into or out of typed-in dice with a warning. Resolves true when switched.
+ */
+export async function setMode(mode) {
   try {
-    if (lockedByGm()) {
+    const typed = mode === 'manual';
+    if (typed !== wanted() && lockedByGm()) {
       ui.notifications?.warn(game.i18n.localize('DICER.Manual.Locked'));
-      return;
+      return false;
     }
-    const on = !wanted();
-    if (on && !canType()) {
+    if (typed && !canType()) {
       ui.notifications?.warn(game.i18n.localize('DICER.Manual.NoPermission'));
-      return;
+      return false;
     }
-    await game.settings.set('dicer', 'manualEntry', on);
+    if (mode === 'hand' && !/^(ask|always)$/.test(allRolls())) await game.settings.set('dicer', 'handRolls', 'always');
+    if (mode === 'auto' && allRolls() !== 'off') await game.settings.set('dicer', 'handRolls', 'off');
+    if (typed !== wanted()) await game.settings.set('dicer', 'manualEntry', typed);
     await queue;
-    ui.notifications?.info(game.i18n.localize(`DICER.Manual.${on ? 'On' : 'Off'}`));
+    paint();
+    ui.notifications?.info(game.i18n.localize(`DICER.Manual.Mode.${currentMode()}`));
+    return true;
   } catch (err) {
-    console.warn('dicer: cannot switch typed-in dice', err);
+    console.warn('dicer: cannot switch the dice mode', err);
+    return false;
   }
+}
+
+/** The button: steps to the next mode this user can switch to (Auto, Manual, By hand). */
+export function toggleManual() {
+  const modes = modesHere();
+  return setMode(modes[(modes.indexOf(currentMode()) + 1) % modes.length]);
 }
 
 let button = null;
 let group = null;
 let hooked = false;
 
-/** The button's pressed state, lock and tooltip, from manualEntry and a BBMM lock. */
+const ICONS = { auto: 'fa-dice', manual: 'fa-keyboard', hand: 'fa-hand' };
+
+/** The button's mode (icon, colour, pressed when not automatic), lock and tooltip. */
 function paint() {
   const b = button;
   if (!b) return;
-  const on = wanted();
+  const mode = currentMode();
   const locked = lockedByGm();
-  b.setAttribute('aria-pressed', String(on));
+  b.dataset.mode = mode;
+  b.setAttribute('aria-pressed', String(mode !== 'auto'));
   b.classList.toggle('dicer-manual-locked', locked);
-  const label = game.i18n.localize(`DICER.Manual.${on ? 'ButtonOn' : 'ButtonOff'}`);
+  const icon = b.dataset.place === 'bar' ? b.firstElementChild : b;
+  icon?.classList.remove(...Object.values(ICONS));
+  icon?.classList.add(ICONS[mode]);
+  const modes = modesHere();
+  const next = modes[(modes.indexOf(mode) + 1) % modes.length];
+  const label = game.i18n.format('DICER.Manual.Button', {
+    mode: game.i18n.localize(`DICER.Manual.Name.${mode}`),
+    next: game.i18n.localize(`DICER.Manual.Name.${next}`),
+  });
   b.setAttribute('aria-label', locked ? `${label} (${game.i18n.localize('DICER.Manual.Locked')})` : label);
 }
 
@@ -539,7 +593,7 @@ export function dockToggle(els, syncHand) {
     if (syncHand) sync = syncHand;
     if (!hooked) {
       hooked = true;
-      const repaint = new Set(['core.diceConfiguration', 'bbmm.userSettingSync', 'bbmm.enableUserSettingSync']);
+      const repaint = new Set(['core.diceConfiguration', 'dicer.handRolls', 'dicer.rollFiltersDefault', 'dicer.handRollsRequired', 'bbmm.userSettingSync', 'bbmm.enableUserSettingSync']);
       for (const hook of ['updateSetting', 'createSetting'])
         Hooks.on(hook, (doc) => {
           if (repaint.has(doc?.key)) paint();

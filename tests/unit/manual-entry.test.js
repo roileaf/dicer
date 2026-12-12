@@ -12,6 +12,9 @@ import {
   manualConfig,
   rolledConfig,
   toggleManual,
+  setMode,
+  currentMode,
+  modesHere,
   syncManual,
   lockedByGm,
   dockToggle,
@@ -54,7 +57,7 @@ beforeEach(() => {
       get: (ns, k) => structuredClone(store[`${ns}.${k}`]),
       set: async (ns, k, v) => (store[`${ns}.${k}`] = structuredClone(v)),
     },
-    i18n: { localize: (k) => k },
+    i18n: { localize: (k) => k, format: (k, d) => `${k} ${JSON.stringify(d)}` },
   };
   globalThis.ui = { notifications: { info: (m) => infos.push(m) } };
   globalThis.Hooks = { on: () => {} };
@@ -223,18 +226,61 @@ describe('manualEntry', () => {
     store['dicer.manualEntry'] = false;
   });
 
-  it('the button flips it: every die typed in, then the stashed methods back, the hand sync after each', async () => {
+  it('the button steps auto, manual, hand: every die typed in, then the stashed methods back with hand rolls on', async () => {
     store['core.diceConfiguration'] = { d6: 'mersenne' };
+    expect(currentMode()).toBe('auto');
     await toggleManual();
+    expect(currentMode()).toBe('manual');
     expect(store['dicer.manualEntry']).toBe(true);
     expect(manualOn(store['core.diceConfiguration'])).toBe(true);
     expect(store['dicer.manualStash'].d6).toBe('mersenne');
     expect(sync).toHaveBeenCalledTimes(1);
-    expect(infos.at(-1)).toBe('DICER.Manual.On');
+    expect(infos.at(-1)).toBe('DICER.Manual.Mode.manual');
     await toggleManual();
+    expect(currentMode()).toBe('hand');
+    expect(store['dicer.manualEntry']).toBe(false);
+    expect(store['dicer.handRolls']).toBe('always');
     expect(store['core.diceConfiguration']).toEqual({ d6: 'mersenne' });
     expect(store['dicer.manualStash']).toEqual({});
-    expect(infos.at(-1)).toBe('DICER.Manual.Off');
+    expect(infos.at(-1)).toBe('DICER.Manual.Mode.hand');
+    await toggleManual();
+    expect(currentMode()).toBe('auto');
+    expect(store['dicer.handRolls']).toBe('off');
+    expect(infos.at(-1)).toBe('DICER.Manual.Mode.auto');
+  });
+
+  it('a player who may not roll by hand steps between auto and manual only', async () => {
+    store['dicer.handRollsAllowed'] = 'gm';
+    expect(modesHere()).toEqual(['auto', 'manual']);
+    await toggleManual();
+    await toggleManual();
+    expect(currentMode()).toBe('auto');
+    expect(store['dicer.handRolls']).toBeUndefined();
+  });
+
+  it('hand rolls required: no auto; the world default or Ask each time reads as hand', async () => {
+    store['dicer.rollFiltersDefault'] = { hand: { all: 'ask' } };
+    expect(currentMode()).toBe('hand');
+    store['dicer.rollFiltersDefault'] = {};
+    store['dicer.handRollsRequired'] = true;
+    expect(modesHere()).toEqual(['manual', 'hand']);
+    expect(currentMode()).toBe('hand');
+    await toggleManual();
+    expect(currentMode()).toBe('manual');
+    await toggleManual();
+    expect(currentMode()).toBe('hand');
+    expect(store['dicer.handRolls']).toBe('always');
+  });
+
+  it('a GM lock on typed-in dice still lets auto and hand switch', async () => {
+    game.modules.set('bbmm', { active: true });
+    store['bbmm.enableUserSettingSync'] = true;
+    store['bbmm.userSettingSync'] = { 'dicer.manualEntry': { value: false } };
+    ui.notifications.warn = vi.fn();
+    expect(await setMode('hand')).toBe(true);
+    expect(currentMode()).toBe('hand');
+    expect(await setMode('manual')).toBe(false);
+    expect(ui.notifications.warn).toHaveBeenCalledWith('DICER.Manual.Locked');
   });
 
   it('a value set from elsewhere (a BBMM lock at login) switches the dice too', async () => {
@@ -311,7 +357,8 @@ describe('manualEntry', () => {
     const b = dockToggle({ '#chat-controls': document.getElementById('chat-controls') });
     expect(b.classList.contains('dicer-manual-locked')).toBe(true);
     expect(b.getAttribute('aria-pressed')).toBe('true');
-    expect(b.getAttribute('aria-label')).toBe('DICER.Manual.ButtonOn (DICER.Manual.Locked)');
+    expect(b.dataset.mode).toBe('manual');
+    expect(b.getAttribute('aria-label')).toBe('DICER.Manual.Button {"mode":"DICER.Manual.Name.manual","next":"DICER.Manual.Name.hand"} (DICER.Manual.Locked)');
   });
 });
 
@@ -332,7 +379,9 @@ describe('dockToggle', () => {
     expect(b.parentElement).toBe(group);
     expect(b.classList.contains('ui-control')).toBe(true);
     expect(b.getAttribute('aria-pressed')).toBe('true');
-    expect(b.getAttribute('aria-label')).toBe('DICER.Manual.ButtonOn');
+    // no user here, so no rolling by hand: the next mode is auto
+    expect(b.getAttribute('aria-label')).toBe('DICER.Manual.Button {"mode":"DICER.Manual.Name.manual","next":"DICER.Manual.Name.auto"}');
+    expect(b.classList.contains('fa-keyboard')).toBe(true);
   });
 
   it("the GM's button stays by the message modes, never inside Foundry's own control buttons", () => {
@@ -358,7 +407,7 @@ describe('dockToggle', () => {
     const clear = tray.querySelector('[data-act="clear"]');
     expect(clear.previousElementSibling).toBe(b);
     expect(b.classList.contains('ui-control')).toBe(false);
-    expect(b.querySelector('i.fa-keyboard')).toBeTruthy();
+    expect(b.querySelector('i.fa-dice')).toBeTruthy(); // automatic: the dice icon
     expect(c.querySelector('.dicer-manual-group')).toBeNull();
     tray.remove();
     dockToggle({ '#chat-controls': c });

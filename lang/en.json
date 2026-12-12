@@ -266,8 +266,8 @@
         "Hint": "A row of dice under the chat box for building a roll (not the dice tray your dice land in): click a die to add it, right-click to remove it, hold for more, then Roll. Where you may roll by hand, drag dice onto the table to throw them. Hidden while another module's dice tray is on (Dice Tray, PF2e HUD)."
       },
       "manualButton": {
-        "Name": "Typed-in dice button in chat",
-        "Hint": "A keyboard button in the chat dice bar (or beside the chat's message modes when the dice bar is hidden). Each player (or each browser, at a shared screen) presses it to type in the results of their real dice, and presses it again to go back to rolling. Typed-in dice stay typed in even when rolling by hand is required."
+        "Name": "Dice mode switch in chat",
+        "Hint": "A button in the chat dice bar (or beside the chat's message modes when the dice bar is hidden) that each player (or each browser, at a shared screen) clicks to step through how their rolls are made: rolled for you (white dice), typed in from their real dice (red keyboard) or thrown by hand (orange hand, for players allowed to roll by hand). Typed-in dice stay typed in even when rolling by hand is required."
       },
       "manualEntry": {
         "Name": "Type in my dice results",
@@ -1387,13 +1387,20 @@
       "Mark": "Rolled with physical dice ({methods})"
     },
     "Manual": {
-      "ButtonOff": "Type in my dice results (now rolling)",
-      "ButtonOn": "Roll my dice again (now typing in results)",
+      "Button": "Dice: {mode} (click: {next})",
+      "Name": {
+        "auto": "rolled for you",
+        "manual": "type in my results",
+        "hand": "throw by hand"
+      },
       "Locked": "Locked by the GM",
       "NoPermission": "You can't type in dice results yet: your GM needs to give you Foundry's \"Make Manual Rolls\" permission (Game Settings, Configure Permissions). Until then your dice are rolled for you.",
       "PlayersNoPermission": "Dicer: these players can't type in their dice results until they have Foundry's \"Make Manual Rolls\" permission (Game Settings, Configure Permissions): {names}. Foundry rolls their dice for them instead.",
-      "On": "Your dice are now typed in: roll your real dice and enter what they show.",
-      "Off": "Your dice are rolled again."
+      "Mode": {
+        "auto": "Your dice are rolled for you again.",
+        "manual": "Your dice are now typed in: roll your real dice and enter what they show.",
+        "hand": "Your rolls are now thrown by hand: grab the dice, shake them and throw."
+      }
     },
     "SettingsGroup": {
       "General": "General",

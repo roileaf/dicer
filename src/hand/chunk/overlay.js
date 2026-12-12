@@ -53,6 +53,23 @@ const STYLE_ID = 'dicer-hand-style';
 const loc = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
 
+/** A die term: count, d, faces, then modifiers (kh1, r<2, x...). */
+const DIE = String.raw`\d*d(?:\d+|f|%)[a-z\d<>=]*`;
+const SUM = new RegExp(String.raw`^[-+]?(?:${DIE}|\d+)(?:[-+](?:${DIE}|\d+))*$`, 'i');
+
+/**
+ * The flat bonus a formula adds to its dice ("1d6 + 2" is 2, "2d8 - 1 + 1d4" is -1): the plain numbers
+ * of a sum of dice and numbers, flavour ([fire]), brackets and spaces aside. 0 for anything else
+ * (a product, a function, a pool, a bracket after a minus), so the badge never shows a wrong number.
+ */
+export function flatBonus(formula) {
+  const f = String(formula ?? '').replace(/\[[^\]]*\]/g, '').replace(/[\s(){}]/g, '');
+  if (!SUM.test(f) || /-\s*[({]/.test(String(formula))) return 0;
+  let n = 0;
+  for (const [, sign, v] of f.matchAll(/(^|[-+])(\d+)(?=[-+]|$)/g)) n += sign === '-' ? -v : +v;
+  return n;
+}
+
 /**
  * The flick velocity [vx, vz] in die units/s (x right, z down-screen) from pointer samples
  * [{t (ms), x, y (px)}]: the least-squares slope over the last SAMPLE_WINDOW_MS, converted at
@@ -283,6 +300,10 @@ export function openThrowOverlay({
   if (label) bar.append(text('dicer-hand-label', label));
   bar.append(text('dicer-hand-hint', loc('DICER.Hand.Hint')), count, auto, cancel);
   el.append(areaEl, bar);
+  // the roll's flat bonus beside the held dice ("+2"), gone once they are picked up
+  const bonus = flatBonus(label);
+  const badge = bonus ? text('dicer-hand-bonus', bonus > 0 ? `+${bonus}` : `\u2212${-bonus}`) : null;
+  if (badge) el.append(badge);
   doc.body.append(el);
   /** Places the overlay on the stage, the outline on the area, the bar under (or over) it. */
   function place() {
@@ -405,6 +426,13 @@ export function openThrowOverlay({
       d.p = p;
       held?.setPose(i, p, d.q);
     });
+    if (badge) {
+      // to the right of the cluster, at the held dice's height (the camera looks straight down)
+      const k = camH / (camH - HOLD_Y);
+      const x = stage.width / 2 + (hand.x + ex + 1.6) * k * diePx;
+      const y = stage.height / 2 + hand.z * k * diePx;
+      badge.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(0, -50%)`;
+    }
   }
   /** After a window resize: the new stage (DiceBox's), area, cluster and DOM; the hand stays in. */
   function relayout() {
