@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.21
+
+- **Monk's TokenBar roll requests stayed blank.** After a player rolled a request, the card showed no result and no success marks, and the GM never saw the roll. TokenBar reads a Dice So Nice setting that did not exist without Dice So Nice; Dicer now answers it with its own **Immediately display chat messages**. Thanks to Geodragon9 ([#24](https://github.com/roileaf/dicer/issues/24)).
+
 ## 1.5.20
 
 - **A dice mode switch in chat.** The typed-in dice button now steps through how your rolls are made: rolled for you (white dice), typed in from your real dice (red keyboard) or thrown by hand (orange hand). Thrown by hand sets Roll by hand to Always for all your rolls, so clicking a roll on a sheet puts its dice in your hand. Players who may not roll by hand get the first two. The GM shows it with the Dice mode switch in chat setting. Thanks to T4zzM4nn for the idea.
