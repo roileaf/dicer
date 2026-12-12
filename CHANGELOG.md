@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.20
+
+- **A dice mode switch in chat.** The typed-in dice button now steps through how your rolls are made: rolled for you (white dice), typed in from your real dice (red keyboard) or thrown by hand (orange hand). Thrown by hand sets Roll by hand to Always for all your rolls, so clicking a roll on a sheet puts its dice in your hand. Players who may not roll by hand get the first two. The GM shows it with the Dice mode switch in chat setting. Thanks to T4zzM4nn for the idea.
+- **The roll's bonus beside your dice.** When you throw by hand, the roll's flat bonus ("+2") floats next to the held dice until you pick them up. Thanks to T4zzM4nn.
+
 ## 1.5.19
 
 - **Daggerheart duality dice.** A duality roll throws two dice you can tell apart at a glance: the Hope d12 is warm white pearl with deep gold numbers and a gold trail, the Fear d12 deep violet glass with a glittering nebula and a violet trail. A Hope result lands in gold sparkles, a Fear result in violet smoke, and a critical (matching dice) celebrates on both dice with a fanfare; a GM can switch each off in the trigger editor. Rolls from character sheets, chat buttons and `/dr` all get them.
