@@ -595,7 +595,10 @@ describe('build', () => {
     // trigger (fx-resolver.js): owner approved +624 B (55,386 -> 56,010), 2026-12-09.
     // Daggerheart duality default effects (fx-resolver.js dicerRules: Hope sparkles, Fear smoke, a
     // critical celebrates; the effects are lazy): owner approved +286 B (56,010 -> 56,296), 2026-12-09.
-    expect(growth).toBeLessThanOrEqual(56_296);
+    // dice-so-nice.immediatelyDisplayChatMessages registered as a mirror of Dicer's own (issue 24:
+    // Monk's TokenBar read it and threw, leaving roll requests blank): owner approved +156 B
+    // (56,296 -> 56,452), 2026-12-12.
+    expect(growth).toBeLessThanOrEqual(56_452);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

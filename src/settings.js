@@ -448,6 +448,19 @@ export function registerSettings({
   ]) {
     register(k, { name: t(`${k}.Name`), hint: t(`${k}.Hint`), scope: 'user', config: false, type, default: def, ...more });
   }
+  // Modules written for Dice So Nice read its setting whenever game.dice3d exists (Monk's TokenBar
+  // reveals roll requests by it): without Dice So Nice that read threw. It mirrors Dicer's own.
+  game.settings.register('dice-so-nice', 'immediatelyDisplayChatMessages', {
+    type: Boolean,
+    // read at registration too (Foundry's default ??= null), before Dicer's own setting exists
+    get default() {
+      try {
+        return getSetting('immediatelyDisplayChatMessages') === true;
+      } catch {
+        return false;
+      }
+    },
+  });
   register('immediatelyDisplayChatMessages', {
     name: t('immediatelyDisplayChatMessages.Name'),
     hint: t('immediatelyDisplayChatMessages.Hint'),

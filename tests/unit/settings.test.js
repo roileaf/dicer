@@ -788,3 +788,31 @@ describe('per-user and per-browser settings', () => {
     expect(settings.set).not.toHaveBeenCalled();
   });
 });
+
+test("dice-so-nice.immediatelyDisplayChatMessages answers for Dice So Nice add-ons (Monk's TokenBar), mirroring Dicer's own", () => {
+  const all = [];
+  const values = { immediatelyDisplayChatMessages: true };
+  globalThis.game = {
+    settings: { register: (ns, key, cfg) => all.push({ ns, key, cfg }), get: (ns, key) => values[key] },
+  };
+  try {
+    clearSettingCache();
+    registerSettings();
+    const dsn = all.find((r) => r.ns === 'dice-so-nice');
+    expect(dsn.key).toBe('immediatelyDisplayChatMessages');
+    expect(dsn.cfg.type).toBe(Boolean); // client scope and no config entry: Foundry's defaults
+    expect(dsn.cfg.default).toBe(true);
+    values.immediatelyDisplayChatMessages = false;
+    clearSettingCache();
+    expect(dsn.cfg.default).toBe(false);
+    globalThis.game.settings.get = () => {
+      throw new Error('not registered yet');
+    };
+    clearSettingCache();
+    expect(dsn.cfg.default).toBe(false); // Foundry reads it at registration, before Dicer's own exists
+    expect(all.filter((r) => r.ns === 'dice-so-nice')).toHaveLength(1);
+  } finally {
+    clearSettingCache();
+    delete globalThis.game;
+  }
+});
