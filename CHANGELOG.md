@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.22
+
+- **Rolling no longer makes everyone's dice reload.** Every d20 roll saves its stats, and other players' screens took that as a change of dice look and rebuilt their dice shaders. Only a real change of dice look does that now.
+- **The bag's thumbnails free their graphics** once you stop browsing, so the dice on the table keep theirs.
+
 ## 1.5.21
 
 - **Monk's TokenBar roll requests stayed blank.** After a player rolled a request, the card showed no result and no success marks, and the GM never saw the roll. TokenBar reads a Dice So Nice setting that did not exist without Dice So Nice; Dicer now answers it with its own **Immediately display chat messages**. Thanks to Geodragon9 ([#24](https://github.com/roileaf/dicer/issues/24)).
