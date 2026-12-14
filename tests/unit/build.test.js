@@ -598,7 +598,10 @@ describe('build', () => {
     // dice-so-nice.immediatelyDisplayChatMessages registered as a mirror of Dicer's own (issue 24:
     // Monk's TokenBar read it and threw, leaving roll requests blank): owner approved +156 B
     // (56,296 -> 56,452), 2026-12-12.
-    expect(growth).toBeLessThanOrEqual(56_452);
+    // Perf audit: other clients skip the shader re-warm for a roll-stats write (warmup.js
+    // lookFlagsChanged), and scene lighting re-lights and wakes the dice only on a real change
+    // (main.js lightDice): owner approved +134 B (56,452 -> 56,586), 2026-12-14.
+    expect(growth).toBeLessThanOrEqual(56_586);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

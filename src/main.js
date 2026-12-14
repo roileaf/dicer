@@ -19,7 +19,7 @@ import {
 } from './hand/shell.js';
 import { createFontAtlases, createFontWorker } from './fonts/font-atlas.js';
 import { createQualityController } from './render/quality-controller.js';
-import { createWarmup, createAppearanceRewarm } from './render/warmup.js';
+import { createWarmup, createAppearanceRewarm, lookFlagsChanged } from './render/warmup.js';
 import { userWarmupLooks, warmEntry, WARMUP_TERMS } from './render/user-looks.js';
 import { DiceBox } from './throw/dice-box.js';
 import { planThrow } from './throw/throw-planner.js';
@@ -313,11 +313,16 @@ const rgbOf = (c) => (Array.isArray(c?.rgb) ? c.rgb : null);
  * The diceLighting setting on the dice scene: scene mode follows the canvas's darkness and
  * ambient colours (re-read on lightingRefresh).
  */
+let litKey;
 function lightDice() {
   const env = globalThis.canvas?.environment;
-  diceRenderer?.sceneApi?.setLighting?.(
-    lightingFor(getSetting('diceLighting'), { darkness: env?.darknessLevel, daylight: rgbOf(env?.colors?.ambientDaylight), night: rgbOf(env?.colors?.ambientDarkness) }),
-  );
+  const lighting = lightingFor(getSetting('diceLighting'), { darkness: env?.darknessLevel, daylight: rgbOf(env?.colors?.ambientDaylight), night: rgbOf(env?.colors?.ambientDarkness) });
+  // lightingRefresh fires on every perception refresh (any token with vision moving): only a real
+  // change of darkness or colour (or a new renderer: activate clears litKey) re-lights and wakes.
+  const key = JSON.stringify(lighting);
+  if (key === litKey) return;
+  litKey = key;
+  diceRenderer?.sceneApi?.setLighting?.(lighting);
   diceBox?.wake?.();
 }
 
@@ -425,7 +430,7 @@ function onOtherUserLook(user, changes) {
   const recolored = changes && 'color' in changes && getSetting('playerColorDice');
   if (user?.id === game.user?.id) {
     if (recolored) appearanceRewarm.onSettingChange();
-  } else if (changes?.flags?.dicer || recolored) rewarmSoon();
+  } else if (lookFlagsChanged(changes) || recolored) rewarmSoon();
 }
 
 /**
@@ -959,6 +964,7 @@ Hooks.once('ready', async () => {
     activate: ({ renderer, diceBox: box }) => {
       diceBox = box;
       diceRenderer = renderer;
+      litKey = null;
       lightDice();
       // Each die resolves its look from its roll's options and its roller's flag; custom die
       // types are shaped through the registry.

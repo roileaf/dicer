@@ -1294,6 +1294,18 @@ export class ThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
 
 /** Opens (or brings to front) the browser: what the settings menu's proxy class calls. */
 let bagThumbs = null;
+let bagIdle = null;
+/** The bag's thumbnailer gives its WebGL context back once idle: a second live context all session
+ *  risks the browser evicting the dice canvas's. The store keeps finished thumbnails either way. */
+export const BAG_IDLE_MS = 30_000;
+function releaseBagSoon() {
+  clearTimeout(bagIdle);
+  bagIdle = setTimeout(() => {
+    bagIdle = null;
+    bagThumbs?.dispose?.();
+    bagThumbs = null;
+  }, BAG_IDLE_MS);
+}
 /**
  * The chat tray's dice bag: a small picture of `dieType` in `theme` (an object URL; the
  * renderer keeps them for the page's life, so a reopened bag fills at once); null without the
@@ -1310,6 +1322,7 @@ export function bagThumbnail(theme, dieType = 'd20') {
     if (!context?.atlas) return Promise.resolve(null);
     bagThumbs = createThumbnailer({ atlas: context.atlas, fonts: context.fonts ?? null, size: 128, store: thumbStore() });
   }
+  releaseBagSoon();
   return bagThumbs.thumbnail(theme, dieType).catch(() => null);
 }
 

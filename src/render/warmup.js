@@ -19,6 +19,12 @@
 /** Damage looks compiled together in one guarded compile (each also compiles its fade). */
 export const LOOK_BATCH = 3;
 
+/**
+ * Whether a user update touched dicer flags other than the roll stats (stats/recorder.js FLAG, and
+ * its -= removal). Every d20 roll writes the stats flag; other clients re-warm only for a look.
+ */
+export const lookFlagsChanged = (changes) => Object.keys(changes?.flags?.dicer ?? {}).some((key) => !key.endsWith('stats'));
+
 export function createWarmup({
   getBox,
   getRenderer,
