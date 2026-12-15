@@ -10,6 +10,8 @@
  * - registerMaterial(moduleId, {cacheKey, beforeShaderCompile}): an animated material a look names.
  * - registerThemeStub(moduleId, {id, name, badge, preview, showInAll, load}): a card now, the theme
  *   from `load()` when it is first selected, assigned, used by a roll or named by a stored default.
+ * - getTheme(id, user): one theme's id, name, appearance and per-die looks (a copy), whichever list it
+ *   is in: built-in, a module's, the world's or the user's own. Null when unknown.
  * - registerBrowserTab(moduleId, tab): a tab in the theme browser after Dicer's own.
  * - getUserDefault / setUserDefault: a user's default theme, as "Use as my default" sets it.
  * - registerPetAccessory(moduleId, {id, model, slot, scale, offset, kinds, when}): a model the dice
@@ -357,6 +359,18 @@ export function createThemeApi({ hooks = globalThis.Hooks, modules = () => globa
       SHOW_IN_ALL.delete(id);
       if (had) changed();
       return had;
+    },
+    /**
+     * One theme as `{ id, name, appearance, perType }` (a copy), from any list: built-in, module,
+     * world or the user's own (`user` defaults to this client's). A stub loads first. Null when unknown.
+     */
+    async getTheme(id, user = globalThis.game?.user) {
+      if (typeof id !== 'string' || !id) return null;
+      if (STUBS.has(id) && !(await loadStub(id, { retry: true }))) return null;
+      const world = readThemeList(readSetting('worldThemes'), 'world', () => {});
+      const mine = readThemeList(user?.getFlag?.('dicer', 'themes'), 'user', () => {});
+      const found = findTheme(id, { worldThemes: world, userThemes: mine });
+      return found ? structuredClone({ id: found.id, name: found.name, appearance: found.appearance, perType: found.perType ?? {} }) : null;
     },
     /** The registered module themes (copies), all or one module's. */
     listThemes(moduleId) {
