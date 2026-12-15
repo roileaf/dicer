@@ -75,6 +75,21 @@ describe('registerTheme', () => {
   });
 });
 
+describe('getTheme', () => {
+  test('reads a module theme, a world theme and the user\'s own, as copies; unknown is null', async () => {
+    const { api } = make();
+    api.registerTheme(theme('necromancer'), { moduleId: MOD });
+    const got = await api.getTheme(`${MOD}.necromancer`);
+    expect(got).toMatchObject({ id: `${MOD}.necromancer`, name: 'necromancer', appearance: { body: { color: '#203020' } } });
+    got.name = 'changed';
+    expect(findTheme(`${MOD}.necromancer`).name).toBe('necromancer');
+    const mine = { getFlag: (s, k) => (k === 'themes' ? [{ id: 'mine.copy', name: 'Mine', appearance: { body: { type: 'opaque', color: '#112233' } } }] : undefined) };
+    expect((await api.getTheme('mine.copy', mine))?.name).toBe('Mine');
+    expect(await api.getTheme('nobody.nothing')).toBeNull();
+    expect(await api.getTheme(42)).toBeNull();
+  });
+});
+
 describe('actor choices', () => {
   test('hasActorChoice: a theme, a non-default look, an appearance, a colorset or a system on any slot', () => {
     const { api } = make();

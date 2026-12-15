@@ -18,8 +18,10 @@ check `game.modules.get('dicer')?.api` directly.
 api.registerTheme(theme, { moduleId, showInAll?, material? }); // true when registered
 api.unregisterTheme(themeId);
 api.listThemes(moduleId); // copies of a module's registered themes
+await api.getTheme(themeId, user?); // { id, name, appearance, perType } (a copy) from any list, or null
 ```
 
+- `getTheme` reads one theme from any list Dicer knows: built-in, a module's, the world's or the user's own (`user` defaults to this client's user). Use it to follow a theme a GM made, for example from a setting that stores a theme id. A registered stub loads first, so it is async; an unknown id gives `null`.
 - `theme` is the same shape as an entry of Dicer's world theme list:
   `{ id, name, appearance, perType?, rules?, soundMaterial?, damage? }`. Export a theme from
   Dicer's theme browser to get one.
