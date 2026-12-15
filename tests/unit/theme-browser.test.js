@@ -16,6 +16,8 @@ import {
   removeTheme,
   galleryEntries,
   duplicateTheme,
+  moduleThemeEvents,
+  announceModuleThemes,
   mergeEdited,
   KEEP,
 } from '../../src/ui/theme-form.js';
@@ -75,6 +77,17 @@ describe('importThemes / exportJson', () => {
     const file = JSON.stringify([raw('a', 'Same'), raw('b', 'Same'), raw('c', 'Same')]);
     const { themes } = importThemes(file, 'u1', { existingIds: ['user.u1.same'] });
     expect(themes.map((t) => t.id)).toEqual(['user.u1.same-2', 'user.u1.same-3', 'user.u1.same-4']);
+  });
+  it('keeps forModule through export and import, and drops a blank or oversize one', () => {
+    const themes = [
+      { ...raw('a', 'Hero Obsidian copy'), forModule: 'outrider-hero-points' },
+      { ...raw('b', 'Blank'), forModule: '  ' },
+      { ...raw('c', 'Long'), forModule: 'x'.repeat(65) },
+      raw('d', 'Plain'),
+    ];
+    const back = importThemes(exportJson(themes), 'u2').themes;
+    expect(back[0]).toMatchObject({ id: 'user.u2.hero-obsidian-copy', forModule: 'outrider-hero-points' });
+    for (const t of back.slice(1)) expect(t).not.toHaveProperty('forModule');
   });
   it('tolerates junk files', () => {
     expect(importThemes('not json', 'u').themes).toEqual([]);
@@ -1304,5 +1317,26 @@ describe('lang/en.json', () => {
   it('has the themeBrowser menu keys', () => {
     const en = JSON.parse(readFileSync('lang/en.json', 'utf8')).DICER.Settings.themeBrowser;
     expect(Object.keys(en).sort()).toEqual(['Hint', 'Label', 'Name']);
+  });
+});
+
+describe('moduleThemeEvents / announceModuleThemes', () => {
+  const t = (id, forModule, name = id) => ({ id, name, forModule });
+  it('groups the themes by the module they were made for and skips the rest', () => {
+    const events = moduleThemeEvents([t('a', 'm1'), t('b', 'm2'), t('c', 'm1'), { id: 'd', name: 'D' }, null, t('', 'm1')], 'imported', 'user');
+    expect(events).toEqual([
+      ['m1', { reason: 'imported', scope: 'user', themes: [{ id: 'a', name: 'a' }, { id: 'c', name: 'c' }] }],
+      ['m2', { reason: 'imported', scope: 'user', themes: [{ id: 'b', name: 'b' }] }],
+    ]);
+    expect(moduleThemeEvents([{ id: 'x', name: 'X' }], 'saved', 'user')).toEqual([]);
+    expect(moduleThemeEvents(undefined, 'saved', 'user')).toEqual([]);
+  });
+  it('fires dicer.moduleThemes once per module', () => {
+    const hooks = { callAll: vi.fn() };
+    announceModuleThemes([t('a', 'm1'), t('b', 'm2')], 'saved', 'world', hooks);
+    expect(hooks.callAll).toHaveBeenCalledTimes(2);
+    expect(hooks.callAll).toHaveBeenCalledWith('dicer.moduleThemes', 'm1', { reason: 'saved', scope: 'world', themes: [{ id: 'a', name: 'a' }] });
+    announceModuleThemes([{ id: 'x', name: 'X' }], 'saved', 'user', hooks);
+    expect(hooks.callAll).toHaveBeenCalledTimes(2);
   });
 });

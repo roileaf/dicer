@@ -17,7 +17,7 @@ import { stripActive } from '../look/appearance.js';
 import { numbersReport } from '../look/contrast.js';
 import { getShape, labelFor } from '../core/dice-shapes.js';
 import { createThumbnailer } from '../themes/thumbnailer.js';
-import { KEEP, SOUND_FILE, celebrationPreview, formFromTheme, themeFromForm, scenesFor } from './theme-form.js';
+import { KEEP, SOUND_FILE, announceModuleThemes, celebrationPreview, formFromTheme, themeFromForm, scenesFor } from './theme-form.js';
 import { SCENE_CATALOG, SCENE_TEXT_MAX, RANDOM_SCENE } from '../effects/library/scene-catalog.js';
 import { DAMAGE_THEMES } from '../effects/damage-themes.js';
 import { BUILTIN_COLORSETS } from '../compat/colorset-map.js';
@@ -929,6 +929,7 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
     }
     if (plan.scope === 'world') await settings().set(MODULE, 'worldThemes', plan.list);
     else await user.setFlag(MODULE, 'themes', plan.list);
+    announceModuleThemes([plan.list.find((t) => t && t.id === plan.id)], 'saved', plan.scope);
     this.#originalId = plan.id;
     this.#base = normalizeTheme(plan.list.find((t) => t && t.id === plan.id), plan.scope, () => {}) ?? this.#base;
     this.#clean = this.#snapshot();

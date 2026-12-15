@@ -181,7 +181,7 @@ export function createThemeApi({ hooks = globalThis.Hooks, modules = () => globa
       STUBS.delete(t.id);
       // registered again without a material: its old hook goes (a look that still names it draws plain)
       if (material === undefined) for (const [key, m] of MATERIALS) if (m.themeId === t.id) MATERIALS.delete(key);
-      ADDON_THEMES.set(t.id, Object.freeze({ ...t, ...metaOf(theme), moduleId }));
+      ADDON_THEMES.set(t.id, Object.freeze({ ...t, ...metaOf(theme), moduleId, forModule: moduleId }));
       if (typeof showInAll === 'boolean' || typeof showInAll === 'function') SHOW_IN_ALL.set(t.id, showInAll);
       else SHOW_IN_ALL.delete(t.id);
       changed();
@@ -370,11 +370,25 @@ export function createThemeApi({ hooks = globalThis.Hooks, modules = () => globa
       const world = readThemeList(readSetting('worldThemes'), 'world', () => {});
       const mine = readThemeList(user?.getFlag?.('dicer', 'themes'), 'user', () => {});
       const found = findTheme(id, { worldThemes: world, userThemes: mine });
-      return found ? structuredClone({ id: found.id, name: found.name, appearance: found.appearance, perType: found.perType ?? {} }) : null;
+      return found
+        ? structuredClone({ id: found.id, name: found.name, appearance: found.appearance, perType: found.perType ?? {}, ...(found.forModule && { forModule: found.forModule }) })
+        : null;
     },
     /** The registered module themes (copies), all or one module's. */
     listThemes(moduleId) {
       return [...ADDON_THEMES.values()].filter((t) => !moduleId || t.moduleId === moduleId).map((t) => structuredClone(t));
+    },
+    /**
+     * The world's themes and this user's own that are made for a module (their `forModule`): copies of
+     * `{ id, name, appearance, perType, forModule, source }`. Resolve a stored id with `getTheme`.
+     */
+    listThemesFor(moduleId, user = globalThis.game?.user) {
+      if (typeof moduleId !== 'string' || !moduleId) return [];
+      const world = readThemeList(readSetting('worldThemes'), 'world', () => {});
+      const mine = readThemeList(user?.getFlag?.('dicer', 'themes'), 'user', () => {});
+      return [...world, ...mine]
+        .filter((t) => t.forModule === moduleId)
+        .map((t) => structuredClone({ id: t.id, name: t.name, appearance: t.appearance, perType: t.perType ?? {}, forModule: t.forModule, source: t.source }));
     },
     /**
      * The theme id a user's dice default to, or "default": what the browser's "Use as my default"
