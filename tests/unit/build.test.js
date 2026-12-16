@@ -604,7 +604,9 @@ describe('build', () => {
     // diceAboveWindows: applied when the engine activates, and the message gate marks this user's
     // own chat rolls mine ('My rolls' lifted only showForRoll throws): owner approved +70 B
     // (56,586 -> 56,656), 2026-12-16.
-    expect(growth).toBeLessThanOrEqual(56_656);
+    // Themes' forModule (PR 26, normalizeTheme keeps it) landed with it: +102 B (56,656 -> 56,758),
+    // owner asked to merge both and release, 2026-12-16.
+    expect(growth).toBeLessThanOrEqual(56_758);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));
