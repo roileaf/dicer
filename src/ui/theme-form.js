@@ -109,7 +109,7 @@ export function themeAssignments({ defaultId, looks, actors = [], damageOverride
 // --- stored lists --------------------------------------------------------------------------
 const stripSource = (theme) => {
   // an add-on's badge, category and static preview describe that module's theme, not a copy of it
-  const { source, badge, category, preview, ...rest } = plain(theme);
+  const { source, badge, category, preview, moduleId, ...rest } = plain(theme);
   return rest;
 };
 
@@ -203,6 +203,27 @@ export function importThemes(json, userId, { existingIds = [] } = {}) {
     themes.push(out);
   });
   return { themes, warnings };
+}
+
+/**
+ * The `dicer.moduleThemes` events for saved, imported or deleted themes: one `[moduleId, change]` per
+ * module named by a theme's `forModule`. `change` is `{ reason, scope, themes: [{ id, name }] }`
+ * (`reason` is 'saved', 'imported' or 'deleted'; `scope` is 'user' or 'world'). Themes with no
+ * `forModule` give nothing.
+ */
+export function moduleThemeEvents(themes, reason, scope) {
+  const byModule = new Map();
+  for (const t of Array.isArray(themes) ? themes : []) {
+    if (!isObj(t) || typeof t.forModule !== 'string' || !t.forModule || typeof t.id !== 'string' || !t.id) continue;
+    if (!byModule.has(t.forModule)) byModule.set(t.forModule, []);
+    byModule.get(t.forModule).push({ id: t.id, name: typeof t.name === 'string' ? t.name : '' });
+  }
+  return [...byModule].map(([moduleId, list]) => [moduleId, { reason, scope, themes: list }]);
+}
+
+/** Fires `Hooks.callAll('dicer.moduleThemes', moduleId, change)` for each module the themes were made for. */
+export function announceModuleThemes(themes, reason, scope, hooks = globalThis.Hooks) {
+  for (const [moduleId, change] of moduleThemeEvents(themes, reason, scope)) hooks?.callAll?.('dicer.moduleThemes', moduleId, change);
 }
 
 /** The edited theme laid over the stored raw entry: unknown fields of the stored entry survive. */
@@ -367,6 +388,7 @@ export function themeFromForm(form, base) {
     rules,
     ...(Object.keys(damage).length && { damage }),
     ...(typeof src.system === 'string' && src.system && { system: src.system }), // the module dice set it was imported from
+    ...(typeof src.forModule === 'string' && src.forModule && { forModule: src.forModule }), // the module it was made for
   };
 }
 

@@ -38,6 +38,7 @@ import {
   slugify,
   themeAssignments,
   userThemeId,
+  announceModuleThemes,
 } from './theme-form.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -179,6 +180,7 @@ export async function saveMine(raw) {
   const list = userList();
   if (!list) return false;
   await saveUserList(upsertTheme(list, raw));
+  announceModuleThemes([raw], 'saved', 'user');
   return true;
 }
 
@@ -186,7 +188,9 @@ export async function saveMine(raw) {
 export async function deleteMine(id) {
   const list = userList();
   if (!list) return false;
+  const gone = list.find((t) => t && t.id === id);
   await saveUserList(removeTheme(list, id));
+  announceModuleThemes([gone], 'deleted', 'user');
   return true;
 }
 
@@ -208,7 +212,9 @@ export async function deleteWorld(id) {
   if (!me()?.isGM) return false;
   const list = worldList();
   if (!list) return false;
+  const gone = list.find((t) => t && t.id === id);
   await saveWorldList(removeTheme(list, id));
+  announceModuleThemes([gone], 'deleted', 'world');
   if (isWorldDefault(id)) await settings().set(MODULE, 'worldDefaultTheme', '');
   return true;
 }
@@ -218,7 +224,10 @@ export function publish(theme) {
   const isGM = Boolean(me()?.isGM);
   const list = isGM ? worldList() : [];
   if (!list) return Promise.resolve({ ok: false, reason: 'unreadable' });
-  return publishToWorld(theme, { isGM, worldList: list, setWorld: saveWorldList });
+  return publishToWorld(theme, { isGM, worldList: list, setWorld: saveWorldList }).then((res) => {
+    if (res.ok) announceModuleThemes([{ ...theme, id: res.id }], 'saved', 'world');
+    return res;
+  });
 }
 
 /** A copy of the theme in My themes; returns the new raw theme (null when refused). */
@@ -423,6 +432,7 @@ export async function importFromText(text) {
   let list = existing;
   for (const t of themes) list = upsertTheme(list, t);
   if (themes.length) await saveUserList(list);
+  announceModuleThemes(themes, 'imported', 'user');
   const summary = `${loc('DICER.Themes.Imported')} ${themes.length}`;
   if (warnings.length) notify('warn', `${summary}. ${warnings.join(' ')}`);
   else notify('info', summary);

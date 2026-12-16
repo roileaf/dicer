@@ -18,10 +18,13 @@ check `game.modules.get('dicer')?.api` directly.
 api.registerTheme(theme, { moduleId, showInAll?, material? }); // true when registered
 api.unregisterTheme(themeId);
 api.listThemes(moduleId); // copies of a module's registered themes
-await api.getTheme(themeId, user?); // { id, name, appearance, perType } (a copy) from any list, or null
+await api.getTheme(themeId, user?); // { id, name, appearance, perType, forModule? } (a copy) from any list, or null
+api.listThemesFor(moduleId, user?); // copies of the world's and the user's own themes made for a module
 ```
 
 - `getTheme` reads one theme from any list Dicer knows: built-in, a module's, the world's or the user's own (`user` defaults to this client's user). Use it to follow a theme a GM made, for example from a setting that stores a theme id. A registered stub loads first, so it is async; an unknown id gives `null`.
+- `forModule` is an optional theme field naming the module a theme was made for. Dicer keeps it through save, export and import, which re-number the theme's id (`user.<userId>.<slug>`) but not its fields. A module's registered theme has `forModule` set to its `moduleId`, and a copy of it (Duplicate in the theme browser) keeps it, so the copy is still that module's. Use it in a `registerBrowserTab` filter (`theme.forModule === moduleId`) to list a module's registered themes and the copies a GM made of them, and use `listThemesFor(moduleId)` to read the stored ones. A module's own settings should store a theme id and read the theme with `getTheme`; after an import the id has changed, so offer the GM a pick from `listThemesFor`.
+- `Hooks.callAll('dicer.moduleThemes', moduleId, change)` fires on the client that saved, imported, published or deleted a theme whose `forModule` is `moduleId`: `change` is `{ reason: 'saved' | 'imported' | 'deleted', scope: 'user' | 'world', themes: [{ id, name }] }`. A module listens for its own id, then reads what it needs with `getTheme` (for example to refresh a copy it keeps for players). It does not fire for themes with no `forModule`.
 - `theme` is the same shape as an entry of Dicer's world theme list:
   `{ id, name, appearance, perType?, rules?, soundMaterial?, damage? }`. Export a theme from
   Dicer's theme browser to get one.
