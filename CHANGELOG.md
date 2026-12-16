@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.5.23
 
-- **Dice above windows was ignored after a reload.** With **Dice above windows** saved as **All rolls**, the dice rolled under open sheets after a page load until the setting was changed again. Dicer now applies the saved choice as soon as the dice are ready. **My rolls** also lifts your own chat rolls again (rolls from a sheet or the chat box), not only rolls made through the Dice So Nice API.
+- **Dice above windows was ignored after a reload.** With **Dice above windows** saved as **All rolls**, the dice rolled under open sheets after a page load until the setting was changed again. Dicer now applies the saved choice as soon as the dice are ready. **My rolls** also lifts your own chat rolls again (rolls from a sheet or the chat box), not only rolls made through the Dice So Nice API. ([#27](https://github.com/roileaf/dicer/pull/27))
+- **For module authors: themes a module made stay that module's.** A theme now remembers the module it was made for (`forModule`) through duplicate, save, export and import, so a GM's copy of a module's dice look still shows on that module's tab. New `api.getTheme(id)` reads any theme by id, `api.listThemesFor(moduleId)` lists the world's and the user's copies, and the `dicer.moduleThemes` hook tells a module when one is saved, imported or deleted. See THEME-API.md. Thanks to 0utrider ([#25](https://github.com/roileaf/dicer/pull/25), [#26](https://github.com/roileaf/dicer/pull/26)).
 
 ## 1.5.22
 
