@@ -601,7 +601,10 @@ describe('build', () => {
     // Perf audit: other clients skip the shader re-warm for a roll-stats write (warmup.js
     // lookFlagsChanged), and scene lighting re-lights and wakes the dice only on a real change
     // (main.js lightDice): owner approved +134 B (56,452 -> 56,586), 2026-12-14.
-    expect(growth).toBeLessThanOrEqual(56_586);
+    // diceAboveWindows: applied when the engine activates, and the message gate marks this user's
+    // own chat rolls mine ('My rolls' lifted only showForRoll throws): owner approved +70 B
+    // (56,586 -> 56,656), 2026-12-16.
+    expect(growth).toBeLessThanOrEqual(56_656);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

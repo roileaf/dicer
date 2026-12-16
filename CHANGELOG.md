@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Dice above windows was ignored after a reload.** With **Dice above windows** saved as **All rolls**, the dice rolled under open sheets after a page load until the setting was changed again. Dicer now applies the saved choice as soon as the dice are ready. **My rolls** also lifts your own chat rolls again (rolls from a sheet or the chat box), not only rolls made through the Dice So Nice API.
+
 ## 1.5.22
 
 - **Rolling no longer makes everyone's dice reload.** Every d20 roll saves its stats, and other players' screens took that as a change of dice look and rebuilt their dice shaders. Only a real change of dice look does that now.
