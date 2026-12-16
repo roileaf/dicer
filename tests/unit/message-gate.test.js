@@ -2764,3 +2764,23 @@ describe('inline rolls ([[5d20]] in a chat message)', () => {
     expect(diceBox.roll).not.toHaveBeenCalled();
   });
 });
+
+describe("dice above windows 'mine': this user's own chat rolls", () => {
+  const mineOf = (call) => call[1]?.mine === true;
+
+  test('a roll this user posted is thrown mine; another user\'s is not', () => {
+    settings.petsAllowed = false;
+    gate = makeGate({ currentUserId: () => 'me' });
+    gate.onCreate(message('m1', { author: { id: 'me' } }));
+    gate.onCreate(message('m2', { author: { id: 'other' } }));
+    expect(diceBox.roll.mock.calls.map(mineOf)).toEqual([true, false]);
+  });
+
+  test('no author id, or no current user: not mine', () => {
+    settings.petsAllowed = false;
+    gate = makeGate({ currentUserId: () => undefined });
+    gate.onCreate(message('m1', { author: {} }));
+    gate.onCreate(message('m2', { author: { id: 'me' } }));
+    expect(diceBox.roll.mock.calls.map(mineOf)).toEqual([false, false]);
+  });
+});

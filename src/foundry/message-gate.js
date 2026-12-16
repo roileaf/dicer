@@ -512,6 +512,7 @@ export function createMessageGate({
           let opts = area ? (total > specs.length ? { area, capacityDice: total } : { area }) : null;
           const pet = petOf(message, groups[i].views[j]);
           if (pet) opts = { ...opts, pet };
+          if (message.author?.id && message.author.id === currentUserId()) opts = { ...opts, mine: true }; // diceAboveWindows 'mine' lifts this user's own dice
           const cast = (s = specs, o = opts) => {
             if (arm) {
               arm = false;

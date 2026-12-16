@@ -447,3 +447,15 @@ describe('the chat dice tray', () => {
     expect(await docked()).toBeNull();
   });
 });
+
+test('the saved diceAboveWindows is applied when the engine activates, not only on a setting change', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('src/main.js', 'utf8').replace(/\r\n/g, '\n');
+  const activate = src.slice(src.indexOf('activate: ({ renderer, diceBox: box }) => {'));
+  const body = activate.slice(0, activate.indexOf('\n    },\n'));
+  const set = body.indexOf('diceRenderer = renderer;');
+  expect(set).toBeGreaterThan(0);
+  expect(body.indexOf('layerDice();', set)).toBeGreaterThan(set);
+  expect(src).toContain('onLayerChange: layerDice,'); // settings calls it with no argument
+  expect(src).toContain('onLayer: layerDice,');
+});

@@ -727,7 +727,7 @@ Hooks.once('init', () => {
     onQualityChange,
     onSoundChange,
     onHandChange: () => (syncHand(), resetControls()), // and the tray tool
-    onLayerChange: () => layerDice(),
+    onLayerChange: layerDice,
     onLightingChange: () => lightDice(),
     onTrayChange: () => syncTray(),
     onGrabChange: (on) => syncGrab(diceBox, on),
@@ -966,6 +966,7 @@ Hooks.once('ready', async () => {
       diceRenderer = renderer;
       litKey = null;
       lightDice();
+      layerDice(); // the saved diceAboveWindows, on this (new) canvas: onChange only fires on a change
       // Each die resolves its look from its roll's options and its roller's flag; custom die
       // types are shaped through the registry.
       // Model urls go through the same routeOf as face images: one url policy.
