@@ -41,6 +41,14 @@ const MOMENT_STRENGTHS = {
   '0.8': 'DICER.Triggers.MomentStrengths.strong',
   '1.0': 'DICER.Triggers.MomentStrengths.full',
 };
+// what the moment is heard as (Animater's own sounds; rules.js MOMENT_HEARDS, '' is 'none' here)
+const MOMENT_HEARD_LABELS = {
+  default: 'DICER.Triggers.MomentHeards.default',
+  none: 'DICER.Triggers.MomentHeards.none',
+  thunder: 'DICER.Triggers.MomentHeards.thunder',
+  distant: 'DICER.Triggers.MomentHeards.distant',
+  crumble: 'DICER.Triggers.MomentHeards.crumble',
+};
 /** The strength choice a stored strength shows ('' for Animater's own; one not listed, as itself). */
 const strengthChoice = (v) =>
   v === '' ? '' : (Object.keys(MOMENT_STRENGTHS).find((k) => k !== '' && Number(k) === Number(v)) ?? String(v));
@@ -337,6 +345,10 @@ export class TriggerEditor extends HandlebarsApplicationMixin(ApplicationV2) {
           strengthChoice(e.momentStrength),
         ),
         momentStrengthPick: strengthChoice(e.momentStrength),
+        momentHeardChoices: options(
+          Object.fromEntries(Object.entries(MOMENT_HEARD_LABELS).map(([v, k]) => [v, loc(k)])),
+          e.momentHeard || 'default',
+        ),
         showValue: e.resultKind === 'value',
         showRange: e.resultKind === 'range',
         showLabel: e.resultKind === 'label',

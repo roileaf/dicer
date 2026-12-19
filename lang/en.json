@@ -601,6 +601,15 @@
         "medium": "Medium",
         "strong": "Strong",
         "full": "Full"
+      },
+      "MomentHeard": "Sound",
+      "MomentHeardHint": "What the moment sounds like. Animater gives some moments a sound of their own (a pulse is close thunder); pick None to keep it silent.",
+      "MomentHeards": {
+        "default": "Animater’s own",
+        "none": "None",
+        "thunder": "Thunder, close",
+        "distant": "Thunder, far off",
+        "crumble": "Stone giving way"
       }
     },
     "AreaEditor": {
