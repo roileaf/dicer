@@ -45,11 +45,20 @@ describe('reading d20s from rolls', () => {
     expect(d20sOf([bad, roll(d20(20))])).toEqual([20]);
   });
   test('flavour becomes a short plain label', () => {
-    expect(cleanLabel('<h4 class="x">Fortitude&nbsp;Save</h4>  <span>DC 18</span>')).toBe(
-      'Fortitude Save DC 18',
-    );
+    expect(cleanLabel('<span>Fortitude&nbsp;Save</span>  <span>DC 18</span>')).toBe('Fortitude Save DC 18');
+    expect(cleanLabel('Longsword - Attack Roll')).toBe('Longsword - Attack Roll');
     expect(cleanLabel('x'.repeat(80))).toHaveLength(48);
     expect(cleanLabel(undefined)).toBe('');
+  });
+  test('a heading names the roll: its bold title, without the target, DC or result after it', () => {
+    const pf2e =
+      '<h4 class="action">\n  <strong>Ranged Strike: Tactical Seeker Rifle</strong>\n  <span class="action-glyph">A</span>' +
+      '<span class="subtitle degree-of-success">(<span class="criticalSuccess">Critical Success</span>)</span></h4>' +
+      '<div class="target-dc-result"><div class="target-dc">Target: Lady Grey Goblin</div><div class="result">Result: Critical Success</div></div>';
+    expect(cleanLabel(pf2e)).toBe('Ranged Strike: Tactical Seeker Rifle');
+    expect(cleanLabel('<h4 class="x">Fortitude&nbsp;Save</h4>  <span>DC 18</span>')).toBe('Fortitude Save');
+    expect(cleanLabel('<h3><strong> </strong></h3> Wisdom check')).toBe('Wisdom check');
+    expect(cleanLabel('<h4><strong>' + 'x'.repeat(80) + '</strong></h4>')).toHaveLength(48);
   });
 });
 
