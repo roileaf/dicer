@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.26
+
+- **Roll stats: Latest 1 and Latest 20 look the part.** Each shows its die, red or green like the chart's bars, then the roll's name, which wraps instead of being cut. Rolls recorded before 1.5.25 are tidied too: "Melee Strike: Jaws Target: Ed (AC 21 23 ) Targe…" now reads **Melee Strike: Jaws**.
+
 ## 1.5.25
 
 - **Roll stats name a roll by its heading.** In PF2e a roll's text holds its title, target, DC and result, so **Latest 1** and **Latest 20** stopped mid-target ("Ranged Strike: Tactical Seeker Rifle Target: La…"). New rolls keep just the title ("Ranged Strike: Tactical Seeker Rifle"); rolls without a heading keep their text as before. Rolls already recorded keep their old label.
