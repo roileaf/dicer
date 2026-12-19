@@ -2784,3 +2784,53 @@ describe("dice above windows 'mine': this user's own chat rolls", () => {
     expect(diceBox.roll.mock.calls.map(mineOf)).toEqual([false, false]);
   });
 });
+
+describe('a roll shown inside another card (dnd5e usage card summaries)', () => {
+  const rule = () => [...document.head.querySelectorAll('style')].map((s) => s.textContent).join('');
+  const card = (outerId, innerId) => {
+    const outer = li(outerId);
+    outer.className = 'chat-message';
+    const inner = document.createElement('div');
+    inner.className = 'card-summary';
+    inner.dataset.messageId = innerId;
+    outer.append(inner);
+    return inner;
+  };
+
+  // earlier tests leave gates mid-roll, each with its own style element
+  beforeEach(() => {
+    document.head.querySelectorAll('style').forEach((s) => s.remove());
+    gate = makeGate();
+  });
+
+  test('is hidden while the dice fly, also when the card renders after the roll started', async () => {
+    const own = li('m1');
+    own.className = 'chat-message';
+    gate.onCreate(message('m1'));
+    const later = card('usage', 'm1');
+    expect(rule()).toContain('.chat-message:not([data-message-id="m1"]) [data-message-id="m1"]');
+    expect(rule()).toContain('display:none!important');
+    expect(getComputedStyle(later).display).toBe('none');
+    expect(getComputedStyle(own).display).not.toBe('none');
+    diceBox.rolls[0].landed.resolve();
+    await flush();
+    expect(rule()).toBe('');
+  });
+
+  test('one rule per animating message, each dropped on its own reveal', async () => {
+    gate.onCreate(message('m1'));
+    gate.onCreate(message('m2'));
+    expect(rule()).toContain('"m1"');
+    expect(rule()).toContain('"m2"');
+    diceBox.rolls[0].landed.resolve();
+    await flush();
+    expect(rule()).not.toContain('"m1"');
+    expect(rule()).toContain('"m2"');
+  });
+
+  test('immediatelyDisplayChatMessages on: nothing is hidden', () => {
+    settings.immediatelyDisplayChatMessages = true;
+    gate.onCreate(message('m1'));
+    expect(rule()).toBe('');
+  });
+});

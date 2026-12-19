@@ -606,7 +606,10 @@ describe('build', () => {
     // (56,586 -> 56,656), 2026-12-16.
     // Themes' forModule (PR 26, normalizeTheme keeps it) landed with it: +102 B (56,656 -> 56,758),
     // owner asked to merge both and release, 2026-12-16.
-    expect(growth).toBeLessThanOrEqual(56_758);
+    // The message gate hides a roll's copies inside other cards (dnd5e usage card summaries, as
+    // Bugbear's Mechanics uses them) while it flies, as Dice So Nice does: owner approved +180 B
+    // (56,758 -> 56,938), 2026-12-19.
+    expect(growth).toBeLessThanOrEqual(56_938);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));
