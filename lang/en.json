@@ -1477,7 +1477,6 @@
       "RunValue": "{n} in a row",
       "Worst": "Latest 1",
       "Best": "Latest 20",
-      "MomentOn": "{value} on {label}",
       "MomentPlain": "A natural {value}",
       "Mood": {
         "proud": "{name}'s {pet} is strutting. The dice love them right now.",

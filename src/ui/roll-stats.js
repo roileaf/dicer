@@ -92,12 +92,20 @@ const metric = (label, value) =>
     h('span', { text: label }),
     h('strong', { text: String(value) }),
   ]);
-const moment = (value, label) =>
+/**
+ * A label recorded before 1.5.25 is the whole flavour cut at 48 characters (pf2e: "Melee Strike:
+ * Jaws Target: Ed (AC 21 23 ) Targe…"): shown up to its target or its stripped-tag bracket.
+ */
+export const tidyLabel = (label) => label.replace(/ (?:Target:|\( ).*$|…$/s, '').trim() || label;
+
+/** The latest natural `value` (1 or 20): its die, then the roll's name; '—' when there is none. */
+export const moment = (value, label) =>
   label === null
-    ? '—'
-    : label
-      ? fmt('DICER.Stats.MomentOn', { value, label })
-      : fmt('DICER.Stats.MomentPlain', { value });
+    ? h('div', { text: '—' })
+    : h('div', { class: 'dicer-stats-moment' }, [
+        h('b', { class: value === 1 ? 'is-one' : 'is-twenty', text: String(value) }),
+        h('span', { text: label ? tidyLabel(label) : fmt('DICER.Stats.MomentPlain', { value }) }),
+      ]);
 
 function luckPill(sum) {
   const luck = luckOf(sum);
@@ -271,12 +279,10 @@ export function buildStats(state, { rows, isGM, meId, canBlind }) {
     'div',
     { class: 'dicer-stats-facts' },
     [
-      [loc('DICER.Stats.Run'), s.run ? fmt('DICER.Stats.RunValue', { n: s.run }) : '—'],
+      [loc('DICER.Stats.Run'), h('div', { text: s.run ? fmt('DICER.Stats.RunValue', { n: s.run }) : '—' })],
       [loc('DICER.Stats.Worst'), moment(1, s.worst)],
       [loc('DICER.Stats.Best'), moment(20, s.best)],
-    ].map(([label, value]) =>
-      h('div', {}, [h('span', { text: label }), h('div', { text: value })]),
-    ),
+    ].map(([label, value]) => h('div', {}, [h('span', { text: label }), value])),
   );
   const detail = [
     h('div', { class: 'dicer-stats-detail-head' }, [

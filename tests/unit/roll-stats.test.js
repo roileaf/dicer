@@ -19,7 +19,7 @@ import {
   summarize,
 } from '../../src/stats/summary.js';
 import { DELAY, createStatsRecorder } from '../../src/stats/recorder.js';
-import { buildStats, clearUser, luckiest, moodFor, statRows } from '../../src/ui/roll-stats.js';
+import { buildStats, clearUser, luckiest, moment, moodFor, statRows, tidyLabel } from '../../src/ui/roll-stats.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date(2026, 10, 17, 21, 0).getTime();
@@ -352,5 +352,32 @@ describe('the window', () => {
     setSetting.mockClear();
     await clearUser(user, { isGM: false, setSetting });
     expect(setSetting).not.toHaveBeenCalled();
+  });
+});
+
+describe('Latest 1 / Latest 20', () => {
+  test('a label recorded before 1.5.25 shows up to its target or stripped-tag bracket, without the cut', () => {
+    expect(tidyLabel('Melee Strike: Jaws Target: Ed (AC 21 23 ) Targe…')).toBe('Melee Strike: Jaws');
+    expect(tidyLabel('Treat Disease ( Medicine Check ) Downtime Manip…')).toBe('Treat Disease');
+    expect(tidyLabel('Longsword - Attack Roll (Two-Handed) and some m…')).toBe('Longsword - Attack Roll (Two-Handed) and some m');
+    expect(tidyLabel('Ranged Strike: Tactical Seeker Rifle')).toBe('Ranged Strike: Tactical Seeker Rifle');
+    expect(tidyLabel('…')).toBe('…');
+  });
+
+  test('the die in its colour, then the name; a plain one without a label; a dash when none', () => {
+    globalThis.game = { i18n: { localize: (k) => k, format: (k, d) => `${k}:${d.value}` } };
+    try {
+      const one = moment(1, 'Melee Strike: Jaws Target: Ed (AC 21 23 ) Targe…');
+      expect(one.className).toBe('dicer-stats-moment');
+      expect(one.querySelector('b').className).toBe('is-one');
+      expect(one.querySelector('b').textContent).toBe('1');
+      expect(one.querySelector('span').textContent).toBe('Melee Strike: Jaws');
+      const twenty = moment(20, '');
+      expect(twenty.querySelector('b').className).toBe('is-twenty');
+      expect(twenty.querySelector('span').textContent).toBe('DICER.Stats.MomentPlain:20');
+      expect(moment(1, null).textContent).toBe('—');
+    } finally {
+      delete globalThis.game;
+    }
   });
 });
