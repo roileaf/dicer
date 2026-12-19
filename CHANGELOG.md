@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.24
+
+- **Attack and damage results showed before the dice landed** with dnd5e chat card summaries, such as Bugbear's Mechanics' combined cards. A roll's result drawn inside the usage card now waits for the dice too, as with Dice So Nice. Thanks to the tester who compared both.
+
 ## 1.5.23
 
 - **Dice above windows was ignored after a reload.** With **Dice above windows** saved as **All rolls**, the dice rolled under open sheets after a page load until the setting was changed again. Dicer now applies the saved choice as soon as the dice are ready. **My rolls** also lifts your own chat rolls again (rolls from a sheet or the chat box), not only rolls made through the Dice So Nice API. ([#27](https://github.com/roileaf/dicer/pull/27))
