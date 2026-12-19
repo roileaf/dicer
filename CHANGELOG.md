@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.25
+
+- **Roll stats name a roll by its heading.** In PF2e a roll's text holds its title, target, DC and result, so **Latest 1** and **Latest 20** stopped mid-target ("Ranged Strike: Tactical Seeker Rifle Target: La…"). New rolls keep just the title ("Ranged Strike: Tactical Seeker Rifle"); rolls without a heading keep their text as before. Rolls already recorded keep their old label.
+
 ## 1.5.24
 
 - **Attack and damage results showed before the dice landed** with dnd5e chat card summaries, such as Bugbear's Mechanics' combined cards. A roll's result drawn inside the usage card now waits for the dice too, as with Dice So Nice. Thanks to the tester who compared both.
