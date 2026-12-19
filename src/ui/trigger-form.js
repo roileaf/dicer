@@ -48,6 +48,8 @@ export function blankEntry(id, source = 'user') {
     momentColour: '',
     momentWhere: '',
     momentStrength: '',
+    momentHeard: 'default',
+    momentSound: '',
     rawJson: '',
   };
 }
@@ -97,6 +99,10 @@ export function entryFromRule(rule) {
   e.momentColour = rule.moment?.colour ?? '';
   e.momentWhere = rule.moment?.where ?? '';
   e.momentStrength = Number.isFinite(rule.moment?.strength) ? String(rule.moment.strength) : '';
+  // what it is heard as: 'default' for Animater's own pick, 'none' for silence ('' would read as unset)
+  const heard = rule.moment?.heard;
+  e.momentHeard = heard === undefined ? 'default' : heard === '' ? 'none' : heard;
+  e.momentSound = rule.moment?.sound ?? ''; // a file set in JSON; the form keeps it, it does not edit it
   return e;
 }
 
@@ -223,6 +229,8 @@ export function rawRuleFromEntry(e) {
   const momentColour = str(e.momentColour).trim();
   const momentWhere = str(e.momentWhere).trim();
   const momentStrength = str(e.momentStrength).trim() === '' ? NaN : Number(e.momentStrength);
+  const momentHeard = str(e.momentHeard).trim();
+  const momentSound = str(e.momentSound).trim();
   return {
     id: str(e.id) || undefined,
     name: str(e.name).trim() || undefined,
@@ -240,6 +248,8 @@ export function rawRuleFromEntry(e) {
         ...(momentColour && { colour: momentColour }),
         ...(momentWhere && { where: momentWhere }),
         ...(Number.isFinite(momentStrength) && { strength: momentStrength }),
+        ...(momentHeard && momentHeard !== 'default' && { heard: momentHeard === 'none' ? '' : momentHeard }),
+        ...(momentSound && { sound: momentSound }),
       },
     }),
   };

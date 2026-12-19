@@ -164,7 +164,7 @@ function playAnimaterMoment(m, preview, die, token) {
     return;
   }
   const held = !['pulse', 'shake', 'shock', 'dust'].includes(m.kind);
-  api.moment({ kind: m.kind, where: at ? 'point' : id ? 'tokens' : 'screen', ...(at && { x: at.x, y: at.y, radius: 2.5 * (canvas.grid?.size || 100) }), ...(id && { ids: [id] }), ...(m.colour && { colour: m.colour }), ...(m.strength !== undefined && { strength: m.strength }), ...(held && { ms: 1500, fade: 400 }) });
+  api.moment({ kind: m.kind, where: at ? 'point' : id ? 'tokens' : 'screen', ...(at && { x: at.x, y: at.y, radius: 2.5 * (canvas.grid?.size || 100) }), ...(id && { ids: [id] }), ...(m.colour && { colour: m.colour }), ...(m.strength !== undefined && { strength: m.strength }), ...(held && { ms: 1500, fade: 400 }), ...(m.heard !== undefined && { heard: m.heard }), ...(m.sound && { sound: m.sound }) });
 }
 
 /** game.dice3d._debug.fxPlays / resultSounds: counted where effects start and sounds are requested. */

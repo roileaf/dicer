@@ -61,6 +61,27 @@ test('the trigger form keeps a moment both ways', async () => {
   expect(blankEntry('n').momentStrength).toBe('');
 });
 
+test("a moment keeps what it is heard as: Animater's own sound, silence, or a file", async () => {
+  const { rulesFromForm } = await import('../../src/ui/trigger-form.js');
+  const m = (moment) => normalizeRule({ id: 'm', moment }, 'user', vi.fn())?.moment;
+  expect(m({ kind: 'pulse', heard: '' })).toEqual({ kind: 'pulse', heard: '' });
+  expect(m({ kind: 'pulse', heard: 'distant' })).toEqual({ kind: 'pulse', heard: 'distant' });
+  expect(m({ kind: 'pulse', heard: 'kazoo' })).toEqual({ kind: 'pulse' }); // not one of Animater's: its own pick
+  expect(m({ kind: 'pulse' })).toEqual({ kind: 'pulse' }); // said nothing: as before
+  expect(m({ kind: 'shock', where: 'dice', sound: ' sounds/boom.ogg ' })).toEqual({ kind: 'shock', where: 'dice', sound: 'sounds/boom.ogg' });
+  expect(m({ kind: 'shock', where: 'dice', sound: 7 })).toEqual({ kind: 'shock', where: 'dice' });
+
+  const round = (moment) => {
+    const e = entryFromRule(normalizeRule({ id: 'r', moment }, 'user'));
+    return [e.momentHeard, rulesFromForm({ rules: { 0: e } }, { source: 'user' })[0].moment];
+  };
+  expect(round({ kind: 'pulse', heard: '' })).toEqual(['none', { kind: 'pulse', heard: '' }]);
+  expect(round({ kind: 'pulse', heard: 'crumble' })).toEqual(['crumble', { kind: 'pulse', heard: 'crumble' }]);
+  expect(round({ kind: 'pulse' })).toEqual(['default', { kind: 'pulse' }]);
+  expect(round({ kind: 'pulse', sound: 'a.ogg' })[1]).toEqual({ kind: 'pulse', sound: 'a.ogg' }); // a file set in JSON survives a save
+  expect(blankEntry('n').momentHeard).toBe('default');
+});
+
 test('glint: a shell over the die whose band sweeps once, then is removed and freed', () => {
   expect(DIE_EFFECTS.glint).toBe(glint);
   expect(EFFECT_IDS).toContain('glint');
