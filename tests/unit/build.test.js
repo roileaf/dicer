@@ -611,7 +611,9 @@ describe('build', () => {
     // (56,758 -> 56,938), 2026-12-19.
     // The classic d4's corner numbers (the engrave shader's corner branch, its uniform and the
     // fixed D4_CORNERS table): owner approved +721 B (56,938 -> 57,659), 2026-12-20.
-    expect(growth).toBeLessThanOrEqual(57_659);
+    // PR 28 (a rule moment's heard / sound in rules.js and main's playMoment) landed with it: +197 B
+    // (57,659 -> 57,856), 2026-12-20.
+    expect(growth).toBeLessThanOrEqual(57_856);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));
