@@ -22,6 +22,9 @@ export const BOX_ROUND = 0.012;
  * well inside the 4 px field pad, so bold never clips at the glyph rect and thin keeps hairlines.
  */
 export const WEIGHT_SHIFT = 0.016;
+/** The d4's corner numbers: centre distance from the face centre and size, in face units (inradius 1). */
+export const CORNER_AT = 0.95;
+export const CORNER_SIZE = 0.82;
 
 /** Vertex shader: after `#include <common>`. */
 export const ENGRAVE_VERTEX_PARS = /* glsl */ `
@@ -47,6 +50,7 @@ uniform vec2 uFillPBR;   // fill metalness, fill roughness
 uniform float uFillGloss; // 0..1 clearcoat-like gloss on the fill (enamel)
 uniform float uEngrave;
 uniform vec3 uNum; // numbers.size, numbers.weight * WEIGHT_SHIFT, numbers.offsetY
+uniform vec3 uCorners[ 4 ];
 varying float vFaceId;
 varying vec2 vFaceUV;
 
@@ -99,11 +103,20 @@ export const ENGRAVE_COLOR = /* glsl */ `
 		// outline keep their widths). Weight: shift the glyph-space distance. Every SDF glyph
 		// (numbers, icons, pips, coin motifs) follows; size 1, weight 0, offset 0 is exactly the old path.
 		// Offset: shift the glyph up by uNum.z face units (after the size scaling), so it does not scale with size.
+		vec3 dcC = dcFace < 4 ? uCorners[ dcFace ] : vec3( 0.0 );
+		if ( dcC.x > 0.5 ) for ( int k = 0; k < 3; k ++ ) {
+			vec2 c = vec2( cos( float( k ) * 2.0944 ), sin( float( k ) * 2.0944 ) );
+			vec2 q = ( mat2( c.x, - c.y, c.y, c.x ) * vFaceUV - vec2( 0.0, ${CORNER_AT} + uNum.z ) ) / ( uNum.x * ${CORNER_SIZE} );
+			int s = int( dcC[ k ] ) - 1;
+			float d0 = dcGlyph( s, 0, q, dcG0 ), d1 = dcGlyph( s, 1, q, dcG1 ), d = ( max( d0, d1 ) + uNum.y ) * uNum.x * ${CORNER_SIZE};
+			if ( d > dcD ) { dcD = d; dcGrad = mat2( c.x, c.y, - c.y, c.x ) * ( d0 >= d1 ? dcG0 : dcG1 ); }
+		} else {
 		vec2 dcP = ( vFaceUV - vec2( 0.0, uNum.z ) ) / uNum.x;
 		float dcD0 = dcGlyph( dcFace, 0, dcP, dcG0 );
 		float dcD1 = dcGlyph( dcFace, 1, dcP, dcG1 );
 		dcD = ( max( dcD0, dcD1 ) + uNum.y ) * uNum.x;
 		dcGrad = dcD0 >= dcD1 ? dcG0 : dcG1;
+		}
 	}
 	float dcMask = smoothstep( - dcAA, dcAA, dcD );
 	// Ink rim: a band just outside the glyph (dcD is -1 outside its rect, so no rim there).

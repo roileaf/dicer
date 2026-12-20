@@ -609,7 +609,9 @@ describe('build', () => {
     // The message gate hides a roll's copies inside other cards (dnd5e usage card summaries, as
     // Bugbear's Mechanics uses them) while it flies, as Dice So Nice does: owner approved +180 B
     // (56,758 -> 56,938), 2026-12-19.
-    expect(growth).toBeLessThanOrEqual(56_938);
+    // The classic d4's corner numbers (the engrave shader's corner branch, its uniform and the
+    // fixed D4_CORNERS table): owner approved +721 B (56,938 -> 57,659), 2026-12-20.
+    expect(growth).toBeLessThanOrEqual(57_659);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

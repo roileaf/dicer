@@ -334,6 +334,7 @@ export function createDiceMaterial(
     uFillGloss: { value: fillGloss },
     uEngrave: { value: a.numbers.depth },
     uNum: { value: new THREE.Vector3(a.numbers.size, a.numbers.weight * WEIGHT_SHIFT, a.numbers.offsetY) },
+    uCorners: { value: cornerUniform(shape) },
     uBodyColor2: { value: new THREE.Color(a.body.color2) },
     uVeinScale: { value: VEIN_SCALE },
     uGlowColor: { value: new THREE.Color(a.glow.color) },
@@ -498,6 +499,22 @@ function restoreEntries(target, saved) {
   for (const k of Object.keys(target)) if (!(k in saved)) delete target[k];
   Object.assign(target, saved);
 }
+
+/**
+ * The classic d4's corner numbers: per face, 1 + the faces whose labels sit at its corners, at face
+ * UV angles 90, 210 and 330 degrees (core/chamfer.js's frame). A corner shows the face opposite it,
+ * so the top corner reads the result (the face on the table) on every visible face. Fixed by the
+ * d4's geometry (tests/unit/d4-corners.test.js derives it).
+ */
+export const D4_CORNERS = [
+  [2, 4, 3],
+  [4, 1, 3],
+  [4, 2, 1],
+  [2, 3, 1],
+];
+/** uCorners: D4_CORNERS for the classic d4, zeros (one centred label) for any other die. */
+export const cornerUniform = (shape) =>
+  (shape?.type === 'd4' ? D4_CORNERS : [0, 0, 0, 0].map(() => [0, 0, 0])).map((c) => new THREE.Vector3(...c));
 
 /** uFaceLayer: per face (layer, 1 = tinted text mask); unused slots (-1, 0). */
 function faceLayerUniform({ layers, tint }) {
