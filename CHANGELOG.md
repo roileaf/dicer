@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.27
+
+- **The d4 shows its result.** A d4 is read from the face on the table, but each face had one number in its middle, so the result was hidden underneath. The classic d4 now carries three numbers per face, one at each corner, like a printed d4: the number at the top point is your roll, on every face you can see. The crystal d4 and the other dice are unchanged. Thanks to the player who pointed it out.
+- **For theme and rule authors: an Animater moment can choose its sound.** A rule's moment keeps `heard` (one of Animater's sounds, or silence) and `sound` (a file) and passes them on, where before every moment played Animater's close thunder. The trigger editor has a **Sound** choice on the moment row. Thanks to 0utrider ([#28](https://github.com/roileaf/dicer/pull/28)).
+
 ## 1.5.26
 
 - **Roll stats: Latest 1 and Latest 20 look the part.** Each shows its die, red or green like the chart's bars, then the roll's name, which wraps instead of being cut. Rolls recorded before 1.5.25 are tidied too: "Melee Strike: Jaws Target: Ed (AC 21 23 ) Targe…" now reads **Melee Strike: Jaws**.
