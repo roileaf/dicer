@@ -22,6 +22,7 @@ import { openThemeBrowser, registerThemeBrowser } from './themes/browser.js';
 import { dsnAppearance } from './themes/dsn-look.js';
 import { defineFonts, preloadFonts, registerFonts } from './themes/fonts.js';
 import { registerIconSystems } from './themes/icons.js';
+import { carryThemes } from './themes/migrate.js';
 
 export const DSN_ID = 'dice-so-nice';
 const MODULE = 'dicer';
@@ -63,6 +64,7 @@ export function onDiceSoNiceReady(dice3d) {
 
 Hooks.once('diceSoNiceReady', (dice3d) => {
   onDiceSoNiceReady(dice3d);
+  carryThemes().catch((err) => console.error('dicer: cannot carry over the Dicer 1 theme', err));
 });
 
 registerInsideMotion();

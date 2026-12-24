@@ -1578,6 +1578,9 @@
         "InUse": "Your dice",
         "UseHint": "This replaces your dice look in Dice So Nice. You can still change every part of it there.",
         "Applied": "Your dice are now {name}.",
+        "Carried": "Dicer 2 kept your theme: {name}.",
+        "CarriedProfile": "Your earlier Dice So Nice look is saved as the profile \"{profile}\" in Dice So Nice's settings, under Profiles & Data.",
+        "NotCarried": "Dicer 2 can't use one of the themes you had in Dicer 1, because it was made by a player or came from a module. Pick one under Browse themes in Dicer's settings.",
         "NoPictures": "Your 3D dice are hidden, so the themes have no pictures."
       },
       "Effects": {

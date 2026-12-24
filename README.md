@@ -62,8 +62,11 @@ After an update, reload Foundry with **Ctrl+F5** so the browser drops its old co
 
 - **Dicer no longer rolls dice by itself.** Install and enable Dice So Nice 7.0 or later. Dicer 1 asked
   you to disable it; Dicer 2 does nothing without it.
-- **Pick your theme again.** Your dice look now lives in Dice So Nice, and Dicer 2 does not read the
-  looks, custom themes and trigger rules you saved in Dicer 1.
+- **Your theme comes along.** The first time you open the world, the built-in theme you had picked, for
+  all your dice or for one die type, becomes your dice look in Dice So Nice. A look you already had
+  there is kept as the profile **Before Dicer 2**.
+- **Not carried over:** themes you made yourself or got from a module, themes for one character, kind
+  of roll or damage type, the GM's default theme, and trigger rules.
 - **Your pet and its colour stay.** Drag it back to where you want it on the table. The raven, jumping
   spider, floating skull and drone are not in Dicer 2 yet; they show as a mimic.
 - Some of Dicer 1 is not in Dicer 2. The [changelog](CHANGELOG.md) lists it, with what Dice So Nice

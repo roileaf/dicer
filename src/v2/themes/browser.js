@@ -53,13 +53,16 @@ export function themeInUse(appearance, themes = BUILTIN_THEMES) {
   return themes.find((t) => same(dsnAppearance(t), appearance))?.id ?? null;
 }
 
-export async function useTheme(theme, user = game.user, socket = game.socket) {
+export async function applyAppearance(appearance, user = game.user, socket = game.socket) {
   await user.unsetFlag(DSN, 'appearance');
-  await user.setFlag(DSN, 'appearance', dsnAppearance(theme));
+  await user.setFlag(DSN, 'appearance', appearance);
   const saved = user.getFlag(DSN, 'saved') ?? {};
   await user.setFlag(DSN, 'saved', { appearance: true, sfx: !!saved.sfx });
   socket?.emit(`module.${DSN}`, { type: 'update', user: user.id });
 }
+
+export const useTheme = (theme, user, socket) =>
+  applyAppearance(dsnAppearance(theme), user, socket);
 
 export const matching = (themes, query) => {
   const q = query.trim().toLowerCase();
