@@ -223,8 +223,8 @@ These parts of a theme or of the API do nothing:
 - in a look: `shapes` (crystal d4), `bodyImage` and `faces` (images), `numbers.size`, `numbers.weight`,
   `numbers.offsetY`, `numbers.pips` and `numbers.coin`. Dice So Nice draws the numbers in its own size
   and place;
-- in a rule: `macro`, and an `outcome` or a `context` other than the damage type: such a rule does not
-  play;
+- in a rule: `macro` (the rule's effect and sound still play). A rule with an `outcome`, or with a
+  `context` other than the damage type, does not play at all;
 - `soundMaterial`: the material decides the impact sound;
 - the hook `dicer.moduleThemes` and the message flag `noStats`;
 - `warmThemes(ids)` still answers how many of the ids name a theme. Dice So Nice prepares its dice
