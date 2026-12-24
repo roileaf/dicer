@@ -742,6 +742,30 @@ describe('Task 11: showForRoll privacy, hooks, show and animateRoll', () => {
       expect(diceBox.roll).not.toHaveBeenCalled();
     });
 
+    test('a messageMode of public, gm or blind shows on every client, like Dice So Nice 6', async () => {
+      // PF2e Toolbelt's Target Helper rolls a player's save on the GM's client: the player saw nothing
+      const socket = { on: vi.fn(), off: vi.fn(), emit: vi.fn() };
+      me = { id: 'gm', isGM: true };
+      const bob = { id: 'bob', isGM: false };
+      a = make({ socket, getUser: (id) => (id === 'bob' ? bob : undefined) });
+      a.animateRoll(roll(20, 7), { author: bob, speaker: {} }, { messageMode: 'public' });
+      expect(socket.emit).toHaveBeenCalledTimes(1);
+      expect(socket.emit.mock.calls[0][1]).toMatchObject({ authorId: 'bob' });
+      expect(socket.emit.mock.calls[0][2]).toBeUndefined();
+      a.animateRoll(roll(20, 7), { author: 'bob', speaker: {} }, { messageMode: 'gmroll' });
+      expect(socket.emit.mock.calls[1][2]).toEqual({ recipients: ['bob'] });
+      // self, no messageMode and the older two-argument form stay on this client
+      a.animateRoll(roll(20, 7), { author: bob }, { messageMode: 'self' });
+      a.animateRoll(roll(20, 7), { author: bob }, {});
+      a.animateRoll(roll(20, 7), { ghost: false });
+      expect(socket.emit).toHaveBeenCalledTimes(2);
+      // blind from a player's client: the real dice go to the GMs only
+      me = bob;
+      a.animateRoll(roll(20, 7), { speaker: {} }, { messageMode: 'blind' });
+      expect(socket.emit.mock.calls[2][1]).toMatchObject({ blind: true });
+      expect(socket.emit.mock.calls[2][2]).toEqual({ recipients: ['gm'] });
+    });
+
     test("a 'blind' animateRoll shows the real dice on the GM client", async () => {
       me = { id: 'gm', isGM: true };
       a.animateRoll(roll(20, 7), { speaker: { actor: 'npc' } }, { messageMode: 'blind' });

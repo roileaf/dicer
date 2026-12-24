@@ -613,7 +613,9 @@ describe('build', () => {
     // fixed D4_CORNERS table): owner approved +721 B (56,938 -> 57,659), 2026-12-20.
     // PR 28 (a rule moment's heard / sound in rules.js and main's playMoment) landed with it: +197 B
     // (57,659 -> 57,856), 2026-12-20.
-    expect(growth).toBeLessThanOrEqual(57_856);
+    // PF2e Toolbelt saves seen by everyone (animateRoll syncs a public, gm or blind messageMode, like
+    // Dice So Nice 6): owner approved +123 B (57,856 -> 57,979), 2026-12-24.
+    expect(growth).toBeLessThanOrEqual(57_979);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));

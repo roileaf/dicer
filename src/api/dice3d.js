@@ -847,10 +847,13 @@ export function createDice3dApi({
     },
 
     /**
-     * Local only: showForRoll without synchronize, users or a message. Takes Dice So Nice's
+     * showForRoll without a message. Takes Dice So Nice's
      * `(roll, { author|user, speaker }, { messageMode, ghost, secret })` (PF2e Toolbelt's
      * Target Helper names each target's speaker, so the die wears that actor's theme) and the
      * older `(roll, { ghost, secret, blind })`. `messageMode: 'blind'` or `blind: true` is blind.
+     * Like Dice So Nice 6, a messageMode of public, gm or blind shows on every client (Toolbelt
+     * runs its save rolls on the GM's client, so a local-only throw reached the GM alone):
+     * gm to the GMs and the author, blind to the GMs; self, or no messageMode, stays local.
      */
     animateRoll(roll, first, ...rest) {
       const c = first && typeof first === 'object' ? first : {};
@@ -858,8 +861,12 @@ export function createDice3dApi({
       const o = (isContext ? rest[0] : c) ?? {};
       let author = isContext ? (c.author ?? c.user) : null;
       if (typeof author === 'string') author = getUser(author);
-      const blind = o.messageMode === 'blind' || Boolean(o.blind);
-      return api.showForRoll(roll, (author && typeof author === 'object' && author) || me(), false, null, blind, null, isContext ? c.speaker : null, o);
+      author = (author && typeof author === 'object' && author) || me();
+      const mode = String(o.messageMode ?? '').replace(/roll$/, '');
+      const blind = mode === 'blind' || Boolean(o.blind);
+      const sync = isContext && ['public', 'gm', 'blind'].includes(mode);
+      const users = mode === 'gm' && author?.id ? [author.id] : null;
+      return api.showForRoll(roll, author, sync, users, blind, null, isContext ? c.speaker : null, o);
     },
 
     /**
