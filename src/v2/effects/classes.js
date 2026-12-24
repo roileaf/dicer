@@ -69,10 +69,9 @@ export function fxUniforms(dicemesh) {
   return dicemesh.die?.isolateMaterial()?.userData.uniforms ?? null;
 }
 
-export function shake(box, amount, ms) {
-  const canvas = box?.renderer?.domElement;
+export function shake(amount, ms, layer = globalThis.game?.dice3d?.canvas) {
   const amp = SHAKE_PX * Math.min(1, Math.max(0, Number(amount) || 0));
-  if (!canvas?.animate || !(amp > 0) || !(ms > 0) || reducedMotion()) return;
+  if (!layer?.animate || !(amp > 0) || !(ms > 0) || reducedMotion()) return;
   const frames = [];
   const n = Math.max(4, Math.round(ms / 40));
   const seed = Math.random() * 6.283;
@@ -81,11 +80,12 @@ export function shake(box, amount, ms) {
     const a = amp * k * k * Math.sin(i * 3.6 + seed);
     const dir = i * 0.9 + seed * 1.7;
     frames.push({
-      translate: `${(a * Math.cos(dir)).toFixed(2)}px ${(a * Math.sin(dir)).toFixed(2)}px`,
+      transform: `translate(${(a * Math.cos(dir)).toFixed(2)}px, ${(a * Math.sin(dir)).toFixed(2)}px)`,
     });
   }
-  frames[n] = { translate: '0px 0px' };
-  canvas.animate(frames, { duration: ms });
+  frames[n] = { transform: 'translate(0px, 0px)' };
+  // added to the transform another package may have on the layer
+  layer.animate(frames, { duration: ms, composite: 'add' });
 }
 
 export function effectContext(sfx, mod, stage, die, effect = {}) {
@@ -111,7 +111,7 @@ export function effectContext(sfx, mod, stage, die, effect = {}) {
     },
     tier: tierConfig(),
     isolate: (target) => (target === die ? fxUniforms(sfx.dicemesh) : null),
-    shake: (amount, ms) => shake(sfx.box, amount, ms),
+    shake: (amount, ms) => shake(amount, ms),
     reducedMotion: reducedMotion(),
     setting: () => undefined,
     box: null,

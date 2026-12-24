@@ -11,6 +11,7 @@ import {
   fxUniforms,
   registerEffects,
   sfxId,
+  shake,
   SPARKS_ID,
   sparksClass,
   SPARK_STRENGTH,
@@ -30,7 +31,6 @@ function board() {
     scene,
     camera: new THREE.PerspectiveCamera(),
     dicefactory: { baseScale: EDGE },
-    renderer: { domElement: {} },
   };
 }
 
@@ -52,7 +52,10 @@ function dieMesh(
   return mesh;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('v2 effect stage: v1 effects (one die edge = 1) in DsN`s scene (metres)', () => {
   it('scales a group in the dice scene by DsN`s d6 edge over v1`s', () => {
@@ -299,6 +302,22 @@ describe('v2 effects as DsN effect classes (DsN 5.6)', () => {
     expect(classes.get(SPARKS_ID).moments).toEqual(['collide']);
     for (const l of lines.filter((x) => x.specialEffect.startsWith('Dicer.burst-')))
       expect(ELEMENTS).toContain(l.specialEffect.slice('Dicer.burst-'.length));
+  });
+
+  it('shakes DsN`s 3D layer, adds to its transform and leaves it as it was', () => {
+    const canvas = { animate: vi.fn() };
+    vi.stubGlobal('game', { dice3d: { canvas } });
+    shake(1, 300);
+    const [frames, options] = canvas.animate.mock.calls[0];
+    expect(options).toEqual({ duration: 300, composite: 'add' });
+    expect(frames.every((f) => /^translate\(\S+px, \S+px\)$/.test(f.transform))).toBe(true);
+    expect(frames.at(-1).transform).toBe('translate(0px, 0px)');
+    shake(0, 300);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    shake(1, 300);
+    expect(canvas.animate).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('game', {});
+    expect(() => shake(1, 300)).not.toThrow();
   });
 
   it('names an effect from its translation, else from its id', () => {

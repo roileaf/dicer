@@ -25,7 +25,6 @@ function board() {
     scene: new THREE.Scene(),
     camera: new THREE.PerspectiveCamera(),
     dicefactory: { baseScale: 0.04 },
-    renderer: { domElement: {} },
   };
 }
 
