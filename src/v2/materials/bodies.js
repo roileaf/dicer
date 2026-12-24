@@ -31,6 +31,7 @@ import {
   DETAIL_ROUGHNESS,
   setFaceUniforms,
 } from './details.js';
+import { addHookSetting, markHook, runHook } from './hooks.js';
 
 export const LOCAL_SCALE = 60;
 const radii = new WeakMap();
@@ -289,13 +290,16 @@ export function createBodyMaterial(DiceMaterial, type) {
     material.addSettingBoolean({ id: 'streaks', name: L('Body.LayerLines'), defaultValue: true });
 
   addDetailSettings(material, L, V);
+  addHookSetting(material, V);
 
   material.registerProcessMaterialCallback((_diceType, mat, appearance) => {
     applySettings(type, mat, appearance?.materialSettings ?? {});
     applyDetailSettings(mat, appearance?.materialSettings ?? {}, type);
+    markHook(mat, appearance);
   });
-  material.registerBeforeShaderCompileCallback((shader, _mat, _diceType, appearance) => {
+  material.registerBeforeShaderCompileCallback((shader, mat, diceType, appearance) => {
     patchBodyShader(shader, bodyGlsl(type, appearance?.materialSettings?.finish));
+    runHook(shader, mat, diceType, appearance);
   });
   return material;
 }

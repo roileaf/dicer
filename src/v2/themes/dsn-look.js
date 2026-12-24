@@ -3,6 +3,8 @@ import { readableNumbers } from '../../look/contrast.js';
 import { BODIES, bodyMaterialId, presetsOf } from '../materials/bodies.js';
 import { detailSettingsOf } from '../materials/details.js';
 import { labelInkOf } from '../materials/inks.js';
+import { hookSettingOf } from '../materials/hooks.js';
+import { settingDefaults } from '../materials/defaults.js';
 import { fontFamilyOf } from './fonts.js';
 import { iconPackOf, iconSystemId, isRounded } from './icons.js';
 
@@ -75,11 +77,48 @@ export function dsnLook(a) {
     materialSettings: {
       ...materialSettingsOf(a),
       ...detailSettingsOf(a, readable, stripActive(a)),
+      ...hookSettingOf(a.material),
     },
   };
 }
 
+export const UNSET = Object.freeze({
+  textureRelief: true,
+  labelRelief: true,
+  outlineWidth: 1,
+  labelInk: 'auto',
+});
+
+/** A look with every field set, for the places where DsN merges it over another look. */
+export const solidLook = (look) => ({
+  ...UNSET,
+  ...look,
+  labelInkSettings: look.labelInkSettings ?? {},
+  materialSettings: { ...settingDefaults(look.material), ...look.materialSettings },
+});
+
+const ROLL_NAMES = {
+  labelColor: 'foreground',
+  diceColor: 'background',
+  outlineColor: 'outline',
+  edgeColor: 'edge',
+};
+
+/** A look as a roll's own `options.appearance`, where DsN names the colors differently. */
+export const rollLook = (look) =>
+  Object.fromEntries(Object.entries(solidLook(look)).map(([k, v]) => [ROLL_NAMES[k] ?? k, v]));
+
+let looks = new WeakMap();
+/** A theme's look can change without the theme: an add-on may register its material later. */
+export const forgetLooks = () => void (looks = new WeakMap());
+
 export function dsnAppearance(theme) {
+  let out = looks.get(theme);
+  if (!out) looks.set(theme, (out = buildAppearance(theme)));
+  return structuredClone(out);
+}
+
+function buildAppearance(theme) {
   const out = { global: dsnLook(theme.appearance) };
   for (const [type, a] of Object.entries(theme.perType ?? {})) out[type] = dsnLook(a);
   const pack = iconPackOf(theme.perType?.d20 ?? theme.appearance);

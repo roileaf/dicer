@@ -137,6 +137,12 @@ export const MOMENT_WHERES = {
   bob: ['token'],
 };
 export const MOMENT_KINDS = Object.keys(MOMENT_WHERES);
+/**
+ * What a moment is heard as (Animater's `heard`): one of its own sounds, or '' for silence. Left
+ * out, Animater picks the one that suits the kind (a pulse is close thunder). `sound` is a file of
+ * the GM's instead; Animater checks the path before it plays it.
+ */
+export const MOMENT_HEARDS = ['', 'thunder', 'distant', 'crumble'];
 function normalizeMoment(raw) {
   const wheres = isObj(raw) && Object.hasOwn(MOMENT_WHERES, raw.kind) && MOMENT_WHERES[raw.kind];
   if (!wheres) return null;
@@ -146,6 +152,8 @@ function normalizeMoment(raw) {
   if (where !== 'screen') out.where = where;
   if (typeof raw.colour === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw.colour)) out.colour = raw.colour;
   if (Number.isFinite(raw.strength)) out.strength = clamp(raw.strength, 0, 1);
+  if (MOMENT_HEARDS.includes(raw.heard)) out.heard = raw.heard;
+  if (isStr(raw.sound) && raw.sound.trim()) out.sound = raw.sound.trim();
   return out;
 }
 
@@ -247,6 +255,10 @@ function matchFormula(text, formula) {
   return formula.toLowerCase().includes(text.toLowerCase());
 }
 
+/** A rule that fires on every die, whatever it shows: a registered theme's landing. */
+export const isLanding = (r) =>
+  r.die === 'any' && r.result.kind === 'any' && r.outcome === 'any' && !Object.keys(r.context).length;
+
 /** Does `rule` fire for this die? `die` is {type, dsnType, value, faces, min?, max?, label, formula, role, damageType, actorId, userId, outcome}. */
 export function matchRule(rule, die) {
   if (rule.die !== 'any' && rule.die !== die.type && rule.die !== die.dsnType) return false;
@@ -321,9 +333,10 @@ export function dsnDefaultsToRules(list, triggers, warn = console.warn) {
       let result = { kind: 'any' };
       let outcome = 'any';
       if (text === 'max' || text === 'min') result = { kind: text };
+      // a trigger's own result (Daggerheart's "critical") before the outcome of that name
+      else if (labels.includes(text)) result = { kind: 'label', label: text };
       else if (DSN_OUTCOMES[text]) outcome = DSN_OUTCOMES[text];
       else if (text.trim() !== '' && Number.isFinite(Number(text))) result = { kind: 'value', value: Number(text) };
-      else if (labels.includes(text)) result = { kind: 'label', label: text };
       else {
         if (!warned.has(text)) {
           warned.add(text);

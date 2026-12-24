@@ -83,6 +83,7 @@ describe('v2 pet window: v1`s Your pet window on DsN', () => {
       'petElemental',
       'petMoods',
       'petCheer',
+      'petAccessories',
       'petSounds',
     ]);
     for (const key of rows) expect(settings.settings.get(`dicer.${key}`).config, key).toBe(false);

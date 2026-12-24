@@ -7,8 +7,9 @@
 ### Before you update
 
 - **Install Dice So Nice 7.0 or later and enable it with Dicer.** Without it you get no 3D dice.
-- **Your theme comes along.** The first time you open the world, the built-in theme you had picked, for all your dice or for one die type, becomes your dice look in Dice So Nice. If you already had a look there, it is kept as the profile **Before Dicer 2**, under **Profiles & Data** in Dice So Nice's settings.
-- **Not carried over:** themes you made yourself or got from a module, themes for one character, kind of roll or damage type, the GM's default theme, trigger rules and roll stats. If one of your own themes was in use, Dicer tells you to pick another. Nothing saved by Dicer 1 is deleted.
+- **Your theme comes along.** The first time you open the world, the theme you had picked, for all your dice or for one die type, becomes your dice look in Dice So Nice. If you already had a look there, it is kept as the profile **Before Dicer 2**, under **Profiles & Data** in Dice So Nice's settings. This works for Dicer's own themes, for themes from a module that is still on, and for themes you made in Dicer 1.
+- **Themes set for one character keep working** on their rolls, unless the character has a look in Dice So Nice.
+- **Not carried over:** single looks you made without saving them as a theme, themes per kind of roll, the GM's damage type map and default theme, trigger rules and roll stats. If a theme you had can't be found, Dicer tells you to pick another. Nothing saved by Dicer 1 is deleted.
 - **Your pet and its colour stay**, and so do the pet settings and the quality you chose. Drag the pet back to where you want it on the table. The raven, jumping spider, floating skull and drone are not in Dicer 2 yet; they show as a mimic.
 
 ### What comes along
@@ -20,15 +21,19 @@
 - **Fifteen pets**, on Dice So Nice's table. They can be dragged when the dice board is in its own window too.
 - **Impact sounds** by material and table surface, and the studio lighting.
 
+- **Theme packs made for Dicer 1**, such as Things Got Dicey: their themes, fonts, blinking lights, sounds, trails, damage type sets, pet hats and browser tabs. Themes you or your GM made in Dicer 1 are in the theme browser too.
+
 ### What is no longer in Dicer
 
 - **Dice So Nice has its own version of these:** dice looks per die type and per actor, a dice editor, dice trays and the roll area, throwing dice by hand, results decided by physics, and special effects with formulas.
-- **These are gone for now:** the chat dice bar, roll stats, JB2A animations, crit scenes, slow motion, roll filters, making and sharing your own Dicer themes, the pets' voice pitch, and pets that catch a die or get splatted by one.
+- **These are gone for now:** the chat dice bar, roll stats, JB2A animations, crit scenes, slow motion, roll filters, making, changing and sharing your own Dicer themes, the pets' voice pitch, and pets that catch a die or get splatted by one.
 
 ### For module authors
 
 - `game.dice3d` and the API are now those of Dice So Nice itself. Dicer's copy of the API is no longer loaded.
-- Dicer's theme API (`registerTheme` and the `dicer.ready` hook, in `THEME-API.md`) is not in Dicer 2.
+- Dicer's theme API is the same as in Dicer 1: `dicer.ready`, `registerTheme` and the rest. `THEME-API.md` lists what a theme can no longer do, such as crystal d4s, images on faces and number size.
+- New: `api.setDamageThemes({ fire: 'my-module.fire' })`. Theme ids in `game.dice3d.addDamageTypeDefaults` still work.
+- An add-on that writes the `dicer.appearance` user flag or the `dicer.theme` setting still changes the player's dice. A look the player made in Dice So Nice is kept aside and comes back when the add-on clears it.
 
 ## 1.4.14
 

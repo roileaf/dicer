@@ -76,7 +76,7 @@ describe('v2 body materials (DsN 5.1)', () => {
       createBodyMaterial(DiceMaterial, t)
         .settings.map((s) => s.id)
         .filter(Boolean);
-    const details = Object.keys(DETAIL_DEFAULTS);
+    const details = [...Object.keys(DETAIL_DEFAULTS), 'addon'];
     expect(ids('wood')).toEqual(['preset', 'color2', 'roughness', ...details]);
     expect(ids('metal')).toEqual(['finish', 'color2', 'roughness', ...details]);
     expect(ids('iridescent')).toEqual(['preset', 'color2', 'roughness', 'streaks', ...details]);

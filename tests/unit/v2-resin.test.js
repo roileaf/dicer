@@ -83,6 +83,7 @@ describe('v2 resin, insides and jelly (DsN 5.1, 5.4)', () => {
       'extraDensity',
       'roughness',
       ...Object.keys(DETAIL_DEFAULTS),
+      'addon',
     ]);
     expect(resin.settings.filter((s) => s.type === 'separator').map((s) => s.name)).toEqual([
       'DICER.Appearance.Section.inside',
@@ -101,6 +102,7 @@ describe('v2 resin, insides and jelly (DsN 5.1, 5.4)', () => {
       'color2',
       'roughness',
       ...Object.keys(DETAIL_DEFAULTS),
+      'addon',
     ]);
   });
 

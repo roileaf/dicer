@@ -1,7 +1,7 @@
 import { ICON_IDS } from '../../look/appearance.js';
 import { GROUP } from '../sounds/register.js';
 import { BUILTIN_THEMES } from '../../themes/themes.js';
-import { FONTS } from './fonts.js';
+import { FONTS, fontFamilyOf } from './fonts.js';
 
 export const ICON_FONT = 'Dicer Icons';
 export const iconChar = (id) => String.fromCharCode(0xe000 + ICON_IDS.indexOf(id));
@@ -18,14 +18,18 @@ export const isRounded = (a) => (a?.edges?.radius ?? 0) > 0;
 export function iconPackOf(a) {
   const icons = iconsOf(a);
   if (!icons) return null;
-  const font = Object.hasOwn(FONTS, a.numbers.font) ? a.numbers.font : 'serif';
+  const own = a.numbers.font;
+  const font = Object.hasOwn(FONTS, own) || /^(file|css):/.test(own) ? own : 'serif';
   return { ...icons, font, rounded: isRounded(a) };
 }
 
-export const iconSystemId = ({ crit, fumble, font = 'serif', rounded = true }) =>
-  `dicer-icons-${crit ?? 'none'}-${fumble ?? 'none'}-${font}${rounded ? '' : '-sharp'}`;
+const fontSlug = (font) =>
+  Object.hasOwn(FONTS, font) ? font : fontFamilyOf(font).replace(/[^A-Za-z0-9]+/g, '-');
 
-export const iconPackFont = ({ font = 'serif' }) => `${FONTS[font].family}, ${ICON_FONT}`;
+export const iconSystemId = ({ crit, fumble, font = 'serif', rounded = true }) =>
+  `dicer-icons-${crit ?? 'none'}-${fumble ?? 'none'}-${fontSlug(font)}${rounded ? '' : '-sharp'}`;
+
+export const iconPackFont = ({ font = 'serif' }) => `${fontFamilyOf(font)}, ${ICON_FONT}`;
 
 export function iconLabels({ crit, fumble }) {
   const labels = Array.from({ length: 20 }, (_, i) => String(i + 1));
@@ -44,6 +48,9 @@ export function iconCombos(themes = BUILTIN_THEMES) {
   return [...combos.values()];
 }
 
+const registered = new WeakMap();
+
+/** Adds the dice systems whose d20 shows these themes' icons, each one once. */
 export function registerIconSystems(
   dice3d,
   DiceSystem,
@@ -51,13 +58,19 @@ export function registerIconSystems(
   localize = (k) => globalThis.game?.i18n?.localize(k) ?? k,
 ) {
   const ids = [];
+  const known = registered.get(dice3d) ?? new Set();
+  registered.set(dice3d, known);
   for (const pack of iconCombos(themes)) {
     const id = iconSystemId(pack);
+    if (known.has(id)) continue;
+    known.add(id);
     const names = [pack.crit, pack.fumble]
       .filter(Boolean)
       .map((icon) => localize(`DICER.Appearance.Icon.${icon}`))
       .join(', ');
-    const font = localize(`DICER.Appearance.FontKind.${pack.font}`);
+    const font = Object.hasOwn(FONTS, pack.font)
+      ? localize(`DICER.Appearance.FontKind.${pack.font}`)
+      : fontFamilyOf(pack.font).replace(/^Dicer x/, '');
     const name = `${localize('DICER.V2.Icons')}: ${names} (${font})`;
     const system = new DiceSystem(id, name, 'default', GROUP);
     system.setMesh?.(pack.rounded ? 'rounded' : 'chamfered');

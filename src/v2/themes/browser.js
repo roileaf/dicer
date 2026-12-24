@@ -1,73 +1,101 @@
-import { BUILTIN_THEMES } from '../../themes/themes.js';
-import { REACTIONS_SETTING, settingDefaults } from '../materials/defaults.js';
-import { INK_SETTING_DEFAULTS } from '../materials/inks.js';
-import { dsnAppearance } from './dsn-look.js';
+import { BROWSER_TABS, inAll, STUBS, stubView, tabEntries } from '../../api/addon-registry.js';
+import { applyAppearance, DSN, themeInUse, useTheme } from './apply.js';
+import { userTheme } from './choice.js';
+import { themeFontsLoaded } from './fonts.js';
+import { loadTheme, themesFor } from './library.js';
 import { PICTURE_TYPES, pictureQueue } from './pictures.js';
 
-const DSN = 'dice-so-nice';
+export { applyAppearance, themeInUse, useTheme };
+
+const APP_ID = 'dicer-theme-browser';
 const CARD_SIZE = 96;
 const DETAIL_SIZE = 220;
 const DIE_SIZE = 56;
-
-const UNSET = Object.freeze({
-  textureRelief: true,
-  labelRelief: true,
-  outlineWidth: 1,
-  labelInk: 'auto',
+const FILTERS = Object.freeze({
+  all: 'DICER.Themes.Filter_all',
+  builtin: 'DICER.Themes.Source.builtin',
+  world: 'DICER.Themes.Source.world',
+  user: 'DICER.Themes.Source.user',
 });
-
-const equal = (a, b) =>
-  typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() === b.toLowerCase() : a === b;
-
-function sameSettings(defaults, a = {}, b = {}) {
-  const x = { ...defaults, ...a };
-  const y = { ...defaults, ...b };
-  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(
-    (k) => k === REACTIONS_SETTING || equal(x[k], y[k]),
-  );
-}
-
-function sameLook(theme, mine) {
-  if (!theme || !mine) return false;
-  for (const [key, value] of Object.entries(theme)) {
-    if (key === 'materialSettings') {
-      if (!sameSettings(settingDefaults(theme.material), value, mine.materialSettings))
-        return false;
-    } else if (key === 'labelInkSettings') continue;
-    else if (!(key in UNSET) && !equal(value, mine[key])) return false;
-  }
-  const ink = INK_SETTING_DEFAULTS[theme.labelInk] ?? {};
-  return (
-    Object.entries(UNSET).every(([k, unset]) => equal(theme[k] ?? unset, mine[k] ?? unset)) &&
-    sameSettings(ink, theme.labelInkSettings, mine.labelInkSettings)
-  );
-}
-
-const same = (theme, mine) =>
-  [...new Set([...Object.keys(theme), ...Object.keys(mine)])].every((scope) =>
-    sameLook(theme[scope], mine[scope]),
-  );
-
-export function themeInUse(appearance, themes = BUILTIN_THEMES) {
-  if (!appearance) return null;
-  return themes.find((t) => same(dsnAppearance(t), appearance))?.id ?? null;
-}
-
-export async function applyAppearance(appearance, user = game.user, socket = game.socket) {
-  await user.unsetFlag(DSN, 'appearance');
-  await user.setFlag(DSN, 'appearance', appearance);
-  const saved = user.getFlag(DSN, 'saved') ?? {};
-  await user.setFlag(DSN, 'saved', { appearance: true, sfx: !!saved.sfx });
-  socket?.emit(`module.${DSN}`, { type: 'update', user: user.id });
-}
-
-export const useTheme = (theme, user, socket) =>
-  applyAppearance(dsnAppearance(theme), user, socket);
 
 export const matching = (themes, query) => {
   const q = query.trim().toLowerCase();
   return q ? themes.filter((t) => t.name.toLowerCase().includes(q)) : themes;
 };
+
+const isPath = (icon) => /[/.]/.test(icon);
+
+/** The gallery as the window and the add-ons that extend it read it: Dicer 1's context, by the same names. */
+export function browserContext({
+  themes = [...themesFor(), ...[...STUBS.values()].map(stubView)],
+  filter: wanted = 'all',
+  query = '',
+  selected = null,
+  inUse = null,
+  localize = (k) => globalThis.game?.i18n?.localize(k) ?? k,
+  moduleTitle = (id) => globalThis.game?.modules?.get(id)?.title ?? id,
+} = {}) {
+  const filter = Object.hasOwn(FILTERS, wanted) || BROWSER_TABS.has(wanted) ? wanted : 'all';
+  const found = matching(themes, query);
+  const all = found.filter((t) => t.source !== 'addon' || inAll(t));
+  const tabs = [...BROWSER_TABS.values()].map((tab) => ({ tab, entries: tabEntries(tab, found) }));
+  const own = tabs.find(({ tab }) => tab.id === filter)?.entries;
+  const shown =
+    own ??
+    (filter === 'all' ? all : found.filter((t) => t.source === filter)).map((theme) => ({ theme }));
+  const chosen = [selected, inUse].find((id) => shown.some((e) => e.theme.id === id));
+  const selectedId = chosen ?? shown[0]?.theme.id ?? null;
+  let heading = '';
+  const cards = shown.map(({ theme: t, section }) => {
+    const starts = (section ?? '') !== heading;
+    heading = section ?? '';
+    return {
+      id: t.id,
+      name: t.name,
+      source: t.source,
+      sourceLabel:
+        t.source === 'addon' ? t.badge || moduleTitle(t.moduleId) : localize(FILTERS[t.source]),
+      showBadge: t.source !== 'builtin',
+      section: starts ? heading : '',
+      preview: t.preview ?? '',
+      stub: !!t.stub,
+      swatch: t.appearance?.body?.color ?? '#444',
+      credit: t.author ? localize('DICER.Themes.By').replace('{name}', t.author) : '',
+      selected: t.id === selectedId,
+      isDefault: t.id === inUse,
+      slotCount: 0,
+      dice: t.stub ? [] : PICTURE_TYPES,
+    };
+  });
+  const tabFilters = Object.entries(FILTERS)
+    .map(([id, key]) => ({
+      id,
+      label: localize(key),
+      active: id === filter,
+      count: id === 'all' ? all.length : found.filter((t) => t.source === id).length,
+      any: id === 'all' || id === 'builtin' || themes.some((t) => t.source === id),
+    }))
+    .filter((f) => f.any)
+    .concat(
+      tabs.map(({ tab, entries }) => ({
+        id: tab.id,
+        label: localize(tab.label),
+        active: tab.id === filter,
+        count: entries.length,
+        iconClass: tab.icon && !isPath(tab.icon) ? tab.icon : '',
+        iconSrc: tab.icon && isPath(tab.icon) ? tab.icon : '',
+      })),
+    );
+  return {
+    filter,
+    filters: tabFilters,
+    query,
+    cards,
+    hasCards: cards.length > 0,
+    noMatch: cards.length === 0 && query.trim() !== '',
+    detail: cards.find((c) => c.selected) ?? null,
+  };
+}
 
 let ThemeBrowser = null;
 
@@ -77,13 +105,16 @@ export function themeBrowserClass() {
 
   ThemeBrowser = class DicerThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
-      id: 'dicer-theme-browser',
+      id: APP_ID,
       tag: 'div',
       classes: ['dicer-theme-browser'],
       window: { title: 'DICER.Themes.Title', icon: 'fa-solid fa-dice-d20', resizable: true },
       position: { width: 900, height: 680 },
       actions: {
+        filter: DicerThemeBrowser.#onFilter,
         select: DicerThemeBrowser.#onSelect,
+        openPet: () => void game.modules.get('dicer')?.api?.openPet?.(),
+        openSettings: () => void openDsnSettings(),
         use: DicerThemeBrowser.#onUse,
       },
     };
@@ -97,37 +128,20 @@ export function themeBrowserClass() {
 
     #selected = null;
     #query = '';
+    #filter = 'all';
     #urls = new Map();
     #stop = null;
 
     async _prepareContext() {
-      const inUse = themeInUse(game.user.getFlag(DSN, 'appearance'));
-      const themes = matching(BUILTIN_THEMES, this.#query);
-      this.#selected =
-        themes.find((t) => t.id === this.#selected)?.id ??
-        themes.find((t) => t.id === inUse)?.id ??
-        themes[0]?.id ??
-        null;
-      const detail = themes.find((t) => t.id === this.#selected);
-      return {
+      const context = browserContext({
+        filter: this.#filter,
         query: this.#query,
-        hidden: !game.dice3d?.renderDieImage,
-        cards: themes.map((t) => ({
-          id: t.id,
-          name: t.name,
-          swatch: t.appearance.body.color,
-          selected: t.id === this.#selected,
-          inUse: t.id === inUse,
-        })),
-        detail: detail && {
-          id: detail.id,
-          name: detail.name,
-          swatch: detail.appearance.body.color,
-          credit: detail.author ? game.i18n.format('DICER.Themes.By', { name: detail.author }) : '',
-          inUse: detail.id === inUse,
-          dice: PICTURE_TYPES,
-        },
-      };
+        selected: this.#selected,
+        inUse: userTheme(game.user),
+      });
+      this.#filter = context.filter;
+      this.#selected = context.detail?.id ?? null;
+      return { ...context, hidden: !game.dice3d?.renderDieImage };
     }
 
     _onRender() {
@@ -143,15 +157,20 @@ export function themeBrowserClass() {
       this.#loadPictures();
     }
 
-    #loadPictures() {
+    async #loadPictures() {
       this.#stop?.();
+      let stopped = false;
+      this.#stop = () => void (stopped = true);
+      await themeFontsLoaded();
+      if (stopped || !this.element?.isConnected) return;
+      const themes = new Map(themesFor().map((t) => [t.id, t]));
       const jobs = [];
-      for (const img of this.element.querySelectorAll('img.dicer-thumb')) {
-        const theme = BUILTIN_THEMES.find((t) => t.id === img.dataset.theme);
+      for (const img of this.element.querySelectorAll('img.dicer-thumb[data-die]')) {
+        const theme = themes.get(img.dataset.theme);
         if (!theme) continue;
         const job = [theme, img.dataset.die || 'd20', Number(img.dataset.size) || CARD_SIZE];
-        const url = this.#urls.get(DicerThemeBrowser.#key(job));
-        if (url) DicerThemeBrowser.#show(img, url);
+        const made = this.#urls.get(DicerThemeBrowser.#key(job));
+        if (made?.theme === theme) DicerThemeBrowser.#show(img, made.url);
         else jobs.push([job, img]);
       }
       jobs.sort(
@@ -164,7 +183,7 @@ export function themeBrowserClass() {
         jobs.map(([job]) => job),
         (job, url) => {
           if (!url) return;
-          this.#urls.set(DicerThemeBrowser.#key(job), url);
+          this.#urls.set(DicerThemeBrowser.#key(job), { theme: job[0], url });
           DicerThemeBrowser.#show(imgs.get(job), url);
         },
       );
@@ -179,15 +198,24 @@ export function themeBrowserClass() {
       img.closest('.dicer-stage, .dicer-die')?.classList.add('has-thumb');
     }
 
-    static #onSelect(_event, target) {
-      this.#selected = target.closest('[data-theme]')?.dataset.theme ?? null;
+    static #onFilter(_event, target) {
+      this.#filter = target.dataset.filter;
       this.render();
     }
 
+    static async #onSelect(_event, target) {
+      const id = target.closest('[data-theme]')?.dataset.theme ?? null;
+      this.#selected = id;
+      const stub = STUBS.get(id);
+      this.render();
+      if (stub && !(await loadTheme(id)))
+        ui.notifications.warn(game.i18n.format('DICER.V2.Themes.LoadFailed', { name: stub.name }));
+    }
+
     static async #onUse(_event, target) {
-      const theme = BUILTIN_THEMES.find((t) => t.id === target.dataset.theme);
+      const theme = await loadTheme(target.dataset.theme);
       if (!theme) return;
-      await useTheme(theme);
+      await pick(theme);
       ui.notifications.info(game.i18n.format('DICER.V2.Themes.Applied', { name: theme.name }));
       this.render();
     }
@@ -201,15 +229,28 @@ export function themeBrowserClass() {
   return ThemeBrowser;
 }
 
+let pick = (theme) => useTheme(theme);
+
+function openDsnSettings() {
+  const Menu = game.settings.menus.get(`${DSN}.${DSN}`)?.type;
+  if (Menu) new Menu().render({ force: true });
+}
+
+const openWindow = () => foundry.applications.instances.get(APP_ID);
+
 export function openThemeBrowser() {
   const App = themeBrowserClass();
-  const open = foundry.applications.instances.get('dicer-theme-browser') ?? new App();
+  const open = openWindow() ?? new App();
   open.render({ force: true });
   return open;
 }
 
-export function registerThemeBrowser(settings = game.settings) {
-  settings.registerMenu('dicer', 'themes', {
+/** Draws an open window again after the themes changed. */
+export const refreshThemeBrowser = () => void (openWindow()?.rendered && openWindow().render());
+
+export function registerThemeBrowser(settings = game.settings, use = pick) {
+  pick = use;
+  settings.registerMenu('dicer', 'themeBrowser', {
     name: 'DICER.V2.Themes.Menu',
     label: 'DICER.V2.Themes.MenuLabel',
     hint: 'DICER.V2.Themes.MenuHint',

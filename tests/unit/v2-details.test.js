@@ -256,7 +256,12 @@ describe('v2 themes carry their numbers, edges and fonts to DsN', () => {
       'deco',
     ]);
     expect(fontFamilyOf('blackletter')).toBe('Dicer Blackletter');
-    expect(fontFamilyOf('css:Georgia')).toBe('auto');
+    expect(fontFamilyOf('css:Georgia')).toBe('Georgia');
+    expect(fontFamilyOf('file:modules/my-pack/fonts/Black Ops!.woff2')).toBe(
+      'Dicer xmy-pack-Black-Ops',
+    );
+    expect(fontFamilyOf('file:worlds/w/a.ttf')).toBe('Dicer xworlds-w-a');
+    expect(fontFamilyOf('nope')).toBe('auto');
     for (const t of BUILTIN_THEMES) expect(dsnLook(t.appearance).font, t.id).toMatch(/^Dicer /);
   });
 
@@ -380,7 +385,8 @@ describe('v2 d20 icons as DsN dice systems', () => {
       numbers: { icons: { crit: 'heart' }, font: 'css:Georgia' },
       edges: { radius: 0 },
     };
-    expect(iconPackOf(odd)).toMatchObject({ font: 'serif', rounded: false });
+    expect(iconPackOf(odd)).toMatchObject({ font: 'css:Georgia', rounded: false });
+    expect(iconSystemId(iconPackOf(odd))).toBe('dicer-icons-heart-none-Georgia-sharp');
   });
 
   it('puts the crit icon on the 20 and the fumble icon on the 1, as the icon font`s characters', () => {
@@ -466,6 +472,7 @@ describe('v2 material settings: DsN`s own dialog, groups and showIf', () => {
       stripColor: styled,
       stripStrength: styled,
       stripWidth: styled,
+      addon: { addon: [] },
     });
     expect(shown(createResinMaterial(DiceMaterial, 'jelly')).color2).toEqual({ glow: true });
   });

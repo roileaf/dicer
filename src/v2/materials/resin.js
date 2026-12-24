@@ -27,6 +27,7 @@ import {
   DETAIL_METALNESS,
   DETAIL_ROUGHNESS,
 } from './details.js';
+import { addHookSetting, markHook, runHook } from './hooks.js';
 import { diceSoundSetId, GROUP } from '../sounds/register.js';
 import {
   addFxUniforms,
@@ -416,13 +417,16 @@ export function createResinMaterial(DiceMaterial, type) {
   });
 
   addDetailSettings(material, L, V);
+  addHookSetting(material, V);
 
   material.registerProcessMaterialCallback((diceType, mat, appearance) => {
     applyResinSettings(type, mat, diceType, appearance?.materialSettings ?? {});
     applyDetailSettings(mat, appearance?.materialSettings ?? {});
+    markHook(mat, appearance);
   });
-  material.registerBeforeShaderCompileCallback((shader, _mat, diceType, appearance) => {
+  material.registerBeforeShaderCompileCallback((shader, mat, diceType, appearance) => {
     patchResinShader(shader, resinGlsl(lookOf(type, appearance?.materialSettings ?? {}), diceType));
+    runHook(shader, mat, diceType, appearance);
   });
   return material;
 }
@@ -456,7 +460,7 @@ export function onDiceFrame({ dice, delta }, now = performance.now()) {
   stepOpts.flare = u.uInteriorFlare?.value ?? 0;
   if (u.uDcLocalScale) u.uDcLocalScale.value = localScaleOf(dice.geometry);
   insideMotion.step(dice, u, dice.getWorldQuaternion(quat), delta, stepOpts);
-  own.userData.animated = stepOpts.factor > 0;
+  own.userData.animated = stepOpts.factor > 0 || !!own.userData.dicerHook;
 }
 
 export function onDiceResult({ dice }, now = performance.now()) {

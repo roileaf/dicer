@@ -1,5 +1,7 @@
 import { Group, Quaternion, Vector3 } from 'three';
+import { ACCESSORIES_HOOK } from '../../api/pet-accessories.js';
 import { elementOf } from '../../effects/element-of.js';
+import { restFrame } from '../../pet/chunk/accessories.js';
 import { ELEMENT_FX } from '../../pet/chunk/element-fx.js';
 import { createModelCreature } from '../../pet/chunk/model-pet.js';
 import { createMoods } from '../../pet/chunk/moods.js';
@@ -8,6 +10,7 @@ import { summarize } from '../../pet/chunk/reaction.js';
 import { KIND_FOOTPRINT, PET_HEIGHT } from '../../pet/chunk/resting.js';
 import { ENTER_MS, EXIT_MS, REACT_MS, REST_HOP_MS, THROW_MS } from '../../pet/chunk/timeline.js';
 import { readPet } from '../../pet/pet-for.js';
+import { createWardrobe } from './wardrobe.js';
 
 const MODULE = 'dicer';
 export const MAX_PETS = 4;
@@ -49,6 +52,8 @@ const BUSY = new Set([
   'startle',
   'cheer',
 ]);
+// what a pet does about a roll: a theme may quiet these
+const ANSWERS = new Set(['throw', 'react', 'cheer', 'scorch', 'shiver', 'bristle']);
 const SPOTS = [
   { x: 0.14, y: 0.8 },
   { x: 0.86, y: 0.8 },
@@ -119,6 +124,7 @@ export function createPet({
   getSetting = () => undefined,
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (id) => clearTimeout(id),
+  wardrobe = null,
 }) {
   const { kind, color, natural } = readPet(user);
   const spot = spotOf(user, index);
@@ -208,8 +214,13 @@ export function createPet({
     object.setPersistent(false);
   }
 
+  function dress() {
+    if (creature) wardrobe?.dress(creature, kind);
+  }
+
   function arrive() {
     if (!creature) return false;
+    dress();
     if (stayTimer !== null) clearTimer(stayTimer);
     stayTimer = null;
     if (present) return false;
@@ -298,6 +309,7 @@ export function createPet({
         kind,
         drawHeight: MODEL_FIT[kind],
       });
+      if (wardrobe) restFrame(creature); // measured before the first pose
       holder.name = `${kind}-pet`;
       holder.add(creature.root);
       creature.root.visible = false;
@@ -326,6 +338,7 @@ export function createPet({
     rest,
     moveTo,
     fit,
+    dress,
     get action() {
       return action?.phase ?? null;
     },
@@ -347,6 +360,7 @@ export function createPet({
       if (stayTimer !== null) clearTimer(stayTimer);
       stayTimer = null;
       dice3d.removeTabletopObject(object.id ?? petObjectId(user.id));
+      if (creature) wardrobe?.takeOff(creature);
       creature?.dispose();
       creature = null;
       present = false;
@@ -365,9 +379,14 @@ export function createPets({
   now,
   voices = null,
   moods = createMoods(),
+  wardrobe = null,
+  // the share of a pet's voice a theme allows: of a player at the start of their roll, then of a die
+  voiceOfUser = () => 1,
+  voiceOfDie = () => 1,
 } = {}) {
   const pets = new Map();
   let rolling = null;
+  let volume = 1; // of the pets' answers to the last roll
   const here = new Vector3();
   const there = new Vector3();
 
@@ -379,6 +398,14 @@ export function createPets({
     }
   };
   const on = (key) => read(key) !== false;
+  wardrobe ??= createWardrobe({
+    allowed: () => on('petAccessories'),
+    onLoaded: () => void redress(),
+  });
+
+  function redress() {
+    for (const pet of pets.values()) pet.dress();
+  }
 
   function make(user) {
     const dice3d = getDice3d();
@@ -398,7 +425,9 @@ export function createPets({
       getSetting: read,
       setTimer,
       clearTimer,
-      voice: (kind, phase, reaction, sound) => void voices?.pet(kind, phase, reaction, sound),
+      wardrobe,
+      voice: (kind, phase, reaction, sound) =>
+        void voices?.pet(kind, phase, reaction, sound, ANSWERS.has(phase) ? volume : 1),
       ...(now && { now }),
     });
   }
@@ -460,12 +489,16 @@ export function createPets({
       const id = context?.user?.id ?? context?.user ?? null;
       const pet = pets.get(id) ?? null;
       rolling = { pet, dice: [], timer: null, reacted: new Set() };
+      volume = voiceOfUser(context?.user);
+      pet?.dress();
       if (!pet) return;
       if (pet.arrive()) pet.after('throw');
       else pet.act('throw');
     },
     onResult({ dice, type, result }) {
       if (!rolling) return;
+      if (!rolling.dice.length) volume = 1;
+      volume = Math.min(volume, voiceOfDie(dice, type));
       rolling.dice.push({ type, value: result, ghost: result == null });
       if (result != null) reactToElement(dice);
       if (rolling.timer) return;
@@ -489,6 +522,10 @@ export function createPets({
       refresh();
       const again = pets.get(user.id);
       if (wasHere && again) again.ready.then((ok) => ok && again.arrive() && again.rest());
+    },
+    onAccessories() {
+      wardrobe.tidy();
+      redress();
     },
     onViewChanged() {
       for (const pet of pets.values()) pet.fit();
@@ -536,6 +573,7 @@ export function registerPetSettings(pets, settings = globalThis.game.settings) {
     default: 1,
     onChange: fit,
   });
+  toggle('petAccessories', 'client', () => void pets.onAccessories());
   for (const key of ['petClick', 'petElemental', 'petMoods', 'petCheer']) toggle(key, 'client');
 }
 
@@ -552,6 +590,7 @@ export function registerPets(
   );
   hooks.on('diceSoNiceDiceResult', (event) => void pets.onResult(event));
   hooks.on('updateUser', (user, changes) => void pets.onUserChanged(user, changes));
+  hooks.on(ACCESSORIES_HOOK, () => void pets.onAccessories());
   hooks.on('userConnected', () => void pets.refresh());
   return pets;
 }

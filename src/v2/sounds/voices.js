@@ -24,6 +24,12 @@ export const FX_SOUNDS = Object.freeze([
   'ethereal',
   'squelch',
   'knock',
+  'hack',
+  'skewer',
+  'punch',
+  'blaze',
+  'bolt',
+  'tick',
 ]);
 export const PET_SOUNDS = Object.freeze([
   'petHappy',
@@ -85,8 +91,8 @@ export function createVoices({
     const v = Number(getDice3d()?.box?.volume);
     return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
   };
-  function play(src) {
-    const v = volume();
+  function play(src, share = 1) {
+    const v = volume() * share;
     if (!src || !(v > 0)) return false;
     try {
       getHelper()?.play({ src, volume: v, autoplay: true, loop: false }, false);
@@ -97,9 +103,10 @@ export function createVoices({
     }
   }
   return {
-    effectSound: (sound) => (on('effectSounds') ? fxSoundUrl(sound?.builtin) : null),
-    pet: (kind, action, reaction, sound) =>
-      on('petSounds') && play(petSoundUrl(kind, petActionSound(action, reaction, sound))),
+    effectSound: (sound) =>
+      on('effectSounds') ? (sound?.src ?? fxSoundUrl(sound?.builtin)) : null,
+    pet: (kind, action, reaction, sound, share) =>
+      on('petSounds') && play(petSoundUrl(kind, petActionSound(action, reaction, sound)), share),
   };
 }
 

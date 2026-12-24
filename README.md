@@ -62,11 +62,13 @@ After an update, reload Foundry with **Ctrl+F5** so the browser drops its old co
 
 - **Dicer no longer rolls dice by itself.** Install and enable Dice So Nice 7.0 or later. Dicer 1 asked
   you to disable it; Dicer 2 does nothing without it.
-- **Your theme comes along.** The first time you open the world, the built-in theme you had picked, for
-  all your dice or for one die type, becomes your dice look in Dice So Nice. A look you already had
-  there is kept as the profile **Before Dicer 2**.
-- **Not carried over:** themes you made yourself or got from a module, themes for one character, kind
-  of roll or damage type, the GM's default theme, and trigger rules.
+- **Your theme comes along.** The first time you open the world, the theme you had picked, for all your
+  dice or for one die type, becomes your dice look in Dice So Nice. That includes themes you made and
+  themes from a module that is still on. A look you already had there is kept as the profile
+  **Before Dicer 2**.
+- **Theme packs for Dicer 1**, such as Things Got Dicey, work in Dicer 2.
+- **Not carried over:** single looks you made without saving them as a theme, themes per kind of roll,
+  the GM's damage type map and default theme, and trigger rules.
 - **Your pet and its colour stay.** Drag it back to where you want it on the table. The raven, jumping
   spider, floating skull and drone are not in Dicer 2 yet; they show as a mimic.
 - Some of Dicer 1 is not in Dicer 2. The [changelog](CHANGELOG.md) lists it, with what Dice So Nice
@@ -78,7 +80,7 @@ After an update, reload Foundry with **Ctrl+F5** so the browser drops its old co
   Dicer 2
 - [Changelog](CHANGELOG.md)
 - [Report a bug or ask for a feature](https://github.com/roileaf/dicer/issues)
-- For module and macro authors: use the
+- For module authors: [THEME-API.md](THEME-API.md) adds themes to Dicer. For dice and rolls use the
   [Dice So Nice API](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/api/integration/)
 - Building Dicer or contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 

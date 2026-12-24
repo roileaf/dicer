@@ -1,10 +1,12 @@
 import { matchRule } from '../../effects/rules.js';
 import { DIE_EFFECTS } from '../../effects/library/die-effects.js';
-import { BUILTIN_THEMES } from '../../themes/themes.js';
 import { REACTIONS_SETTING, settingDefaults } from '../materials/defaults.js';
+import { damageThemeId } from '../themes/damage.js';
 import { dsnLook } from '../themes/dsn-look.js';
+import { tableThemes } from '../themes/library.js';
 import { GROUP } from '../sounds/register.js';
-import { effectContext, EFFECTS, v1Die } from './classes.js';
+import { damageTypeOf, effectContext, EFFECTS, trailClass, v1Die } from './classes.js';
+import { playMoment } from './moments.js';
 import { photosensitive, stageOf } from './stage.js';
 
 export const CELEBRATION_ID = 'DicerCelebration';
@@ -49,10 +51,13 @@ export function lookKey({ material, materialSettings, dice, label }) {
   return JSON.stringify([material, sorted(settings), lower(dice), lower(label)]);
 }
 
-export function themeIndex(themes = BUILTIN_THEMES) {
+const RULE_TYPES = Object.freeze({ dc: 'd2' });
+
+/** The themes by look. Several can share one: a damage set and its copy with other sounds. */
+export function themeIndex(themes = tableThemes()) {
   const index = new Map();
-  const add = (theme, look, type) => {
-    if (!theme.rules?.length) return;
+  const add = (theme, a, type) => {
+    const look = dsnLook(a);
     const key = lookKey({
       material: look.material,
       materialSettings: look.materialSettings,
@@ -60,17 +65,28 @@ export function themeIndex(themes = BUILTIN_THEMES) {
       label: look.labelColor,
     });
     const list = index.get(key) ?? [];
-    list.push({ theme, type });
+    list.push({ theme, type, appearance: a });
     index.set(key, list);
   };
   for (const theme of themes) {
-    add(theme, dsnLook(theme.appearance), null);
-    for (const [type, a] of Object.entries(theme.perType ?? {})) add(theme, dsnLook(a), type);
+    add(theme, theme.appearance, null);
+    for (const [type, a] of Object.entries(theme.perType ?? {})) add(theme, a, type);
   }
   return index;
 }
 
-export function themeOf(dice, type, index) {
+/** The index of the themes on this table, made again after they change. */
+export function createThemeFinder(themes = tableThemes) {
+  let index = null;
+  return {
+    get index() {
+      return (index ??= themeIndex(themes()));
+    },
+    forget: () => void (index = null),
+  };
+}
+
+function entryOf(dice, type, index) {
   const a = dice?.die?.appearance;
   if (!a?.material) return null;
   const key = lookKey({
@@ -79,41 +95,39 @@ export function themeOf(dice, type, index) {
     dice: a.background,
     label: a.foreground,
   });
-  const entries = index.get(key);
-  if (!entries) return null;
-  const own = entries.find((e) => e.type === type);
-  if (own) return own.theme;
-  return entries.find((e) => e.type === null && !e.theme.perType?.[type])?.theme ?? null;
-}
-
-export function celebrationsFor(theme, type, result) {
-  const faces = Number.parseInt(String(type).slice(1), 10);
-  const die = {
-    type,
-    dsnType: type,
-    value: result,
-    faces: Number.isFinite(faces) ? faces : undefined,
-  };
-  return theme.rules.filter(
-    (rule) =>
-      rule.enabled !== false &&
-      rule.effect &&
-      Object.hasOwn(EFFECTS, rule.effect.id) &&
-      matchRule(rule, die),
+  const entries = (index.get(key) ?? []).filter(
+    (e) => e.type === type || (e.type === null && !e.theme.perType?.[type]),
+  );
+  const damage = damageThemeId(dice.die.role);
+  return (
+    entries.find((e) => damage && e.theme.id === damage) ??
+    entries.find((e) => e.type === type && e.theme.rules?.length) ??
+    entries.find((e) => e.theme.rules?.length) ??
+    entries[0] ??
+    null
   );
 }
 
-export function celebratingMaterials(themes = BUILTIN_THEMES) {
-  const ids = new Set();
-  for (const theme of themes) {
-    if (!theme.rules?.length) continue;
-    for (const a of [theme.appearance, ...Object.values(theme.perType ?? {})])
-      ids.add(dsnLook(a).material);
-  }
-  return ids;
+export const themeOf = (dice, type, index) => entryOf(dice, type, index)?.theme ?? null;
+
+const plays = (rule) =>
+  (rule.effect && Object.hasOwn(EFFECTS, rule.effect.id)) || rule.sound || rule.moment;
+
+export function celebrationsFor(theme, type, result, damageType = undefined) {
+  const faces = Number.parseInt(String(type).slice(1), 10);
+  const die = {
+    type: RULE_TYPES[type] ?? type,
+    dsnType: type,
+    value: result,
+    faces: Number.isFinite(faces) ? faces : undefined,
+    damageType,
+  };
+  return theme.rules.filter(
+    (rule) => rule.enabled !== false && plays(rule) && matchRule(rule, die),
+  );
 }
 
-export function celebrationClass(DiceSFX, { index = themeIndex(), voices = null } = {}) {
+export function celebrationClass(DiceSFX, { finder = createThemeFinder(), voices = null } = {}) {
   return class extends DiceSFX {
     static id = CELEBRATION_ID;
     static group = GROUP;
@@ -122,14 +136,16 @@ export function celebrationClass(DiceSFX, { index = themeIndex(), voices = null 
 
     async play() {
       const { type, result } = this.dicemesh.die;
-      const theme = result == null ? null : themeOf(this.dicemesh, type, index);
+      const theme = result == null ? null : themeOf(this.dicemesh, type, finder.index);
       this.running = [];
       const draws = !photosensitive();
-      for (const rule of theme ? celebrationsFor(theme, type, result) : []) {
+      const damage = damageTypeOf(this.dicemesh) ?? undefined;
+      for (const rule of theme ? celebrationsFor(theme, type, result, damage) : []) {
         const sound = voices?.effectSound(rule.sound);
-        if (sound) this.playSound(sound);
-        const mod = EFFECTS[rule.effect.id];
-        const handle = draws ? startEffect(this, mod, rule.effect) : null;
+        if (sound) this.playSound(sound, rule.sound.volume ?? 1);
+        playMoment(rule, theme, this);
+        const mod = Object.hasOwn(EFFECTS, rule.effect?.id) ? EFFECTS[rule.effect.id] : null;
+        const handle = mod && draws ? startEffect(this, mod, rule.effect) : null;
         if (handle) this.running.push({ id: mod.id, handle });
       }
       if (this.running.length) return true;
@@ -156,13 +172,20 @@ export function celebrationClass(DiceSFX, { index = themeIndex(), voices = null 
   };
 }
 
-export function celebrationReaction(DiceSFX, { voices = null } = {}) {
-  const specialEffect = celebrationClass(DiceSFX, { voices });
-  const materials = celebratingMaterials();
-  return (material) => {
-    if (materials.has(material.id)) material.addReaction({ formula: 'd*', specialEffect });
-    return material;
-  };
+export const THEME_TRAIL_ID = 'DicerThemeTrail';
+
+/** What every Dicer material does on a roll: its theme's own trail in flight, its rules on landing. */
+export function celebrationReaction(
+  DiceSFX,
+  { voices = null, finder = createThemeFinder() } = {},
+) {
+  const specialEffect = celebrationClass(DiceSFX, { voices, finder });
+  const trailOf = (dice) => entryOf(dice, dice.die?.type, finder.index)?.appearance;
+  const trail = trailClass(DiceSFX, THEME_TRAIL_ID, { id: THEME_TRAIL_ID, lookOf: trailOf });
+  return (material) =>
+    material
+      .addReaction({ formula: 'd*', specialEffect })
+      .addReaction({ formula: 'd*', specialEffect: trail, moment: 'throw' });
 }
 
 // plays one effect on a die outside a roll, for the module API

@@ -163,9 +163,12 @@ export function effectClass(DiceSFX, mod, name) {
   };
 }
 
-export function trailClass(DiceSFX, name) {
+const ownTrails = new WeakSet();
+
+/** The trail of a die: its damage type's, or with `lookOf` only the one its look names itself. */
+export function trailClass(DiceSFX, name, { id = TRAIL_ID, lookOf = null } = {}) {
   return class extends DiceSFX {
-    static id = TRAIL_ID;
+    static id = id;
     static moments = ['throw'];
     static specialEffectName = name;
     static group = GROUP;
@@ -173,7 +176,12 @@ export function trailClass(DiceSFX, name) {
     async play() {
       this.stage = stageOf(this.box);
       this.die = v1Die(this.dicemesh, this.stage);
-      if (!this.die.damageType || reducedMotion()) {
+      const look = lookOf?.(this.dicemesh);
+      if (look?.trail) {
+        ownTrails.add(this.dicemesh);
+        this.die.appearance = look;
+      }
+      if (!(lookOf ? look?.trail : this.die.damageType) || reducedMotion()) {
         this.destroyed = true;
         return false;
       }
@@ -187,7 +195,9 @@ export function trailClass(DiceSFX, name) {
     render() {
       const now = performance.now();
       this.die.sync();
-      if (this.die.outer.position.distanceToSquared(this.last) > 1e-6) {
+      // the look's own trail takes the place of the damage type's
+      if (!lookOf && ownTrails.has(this.dicemesh)) this.destroyed = true;
+      else if (this.die.outer.position.distanceToSquared(this.last) > 1e-6) {
         this.movedAt = now;
         this.last.copy(this.die.outer.position);
         this.stage.trailFx.flight(this.dice, now);

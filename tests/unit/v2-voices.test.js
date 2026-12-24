@@ -107,7 +107,8 @@ describe('v2 rendered sounds: v1`s synthesized sounds as files', () => {
     expect(b.voices.effectSound({ builtin: 'chime' })).toBe(
       'modules/dicer/assets/sounds/dsn/fx/chime.ogg',
     );
-    expect(b.voices.effectSound({ src: 'x.ogg' })).toBeNull();
+    expect(b.voices.effectSound({ src: 'x.ogg' })).toBe('x.ogg');
+    expect(a.voices.effectSound({ src: 'x.ogg' })).toBeNull();
     expect(b.voices.effectSound(null)).toBeNull();
     const settings = { register: vi.fn() };
     registerVoiceSettings(settings);

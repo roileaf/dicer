@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BUILTIN_THEMES } from '../../src/themes/themes.js';
+import { BUILTIN_THEMES, normalizeTheme } from '../../src/themes/themes.js';
+import { trailClass } from '../../src/v2/effects/classes.js';
 import {
   CELEBRATION_ID,
   celebrationClass,
@@ -9,12 +10,14 @@ import {
   createReactions,
   lookKey,
   registerReactions,
+  THEME_TRAIL_ID,
   themeIndex,
   themeOf,
 } from '../../src/v2/effects/reactions.js';
 import { registerBodies } from '../../src/v2/materials/bodies.js';
 import { settingDefaults } from '../../src/v2/materials/defaults.js';
 import { registerResin } from '../../src/v2/materials/resin.js';
+import { DAMAGE_THEMES } from '../../src/v2/themes/damage.js';
 import { dsnAppearance } from '../../src/v2/themes/dsn-look.js';
 import { DiceMaterial, DiceSFX } from '../helpers/dsn-api.js';
 
@@ -144,31 +147,28 @@ describe('v2 theme celebrations as material reactions', () => {
 
   const voices = { effectSound: vi.fn((sound) => (sound ? `fx/${sound.builtin}.ogg` : null)) };
   async function celebrate(box, dice, result = 20) {
-    const Celebration = celebrationClass(DiceSFX, { index, voices });
+    const Celebration = celebrationClass(DiceSFX, { finder: { index }, voices });
     const sfx = new Celebration(box, dice);
     dice.die.result = result;
     return { sfx, played: await sfx.play() };
   }
 
-  it('is a reaction of the materials a theme with celebrations wears, and only of those', () => {
+  it('is a reaction of every Dicer material: an add-on`s theme may wear any of them', () => {
     const made = [];
     const dice3d = { addMaterial: (m) => made.push(m) };
     const react = celebrationReaction(DiceSFX, { voices });
     registerBodies(dice3d, DiceMaterial, react);
     registerResin(dice3d, DiceMaterial, react);
-    const worn = new Set(
-      BUILTIN_THEMES.filter((t) => t.rules.length).flatMap((t) =>
-        Object.values(dsnAppearance(t)).map((look) => look.material),
-      ),
-    );
-    expect(worn.size).toBeGreaterThan(1);
-    for (const m of made) {
-      expect(m.reactions.length, m.id).toBe(worn.has(m.id) ? 1 : 0);
-      if (!worn.has(m.id)) continue;
-      expect(m.reactions[0]).toMatchObject({ formula: 'd*', moment: 'result' });
-      expect(m.reactions[0].specialEffect.id).toBe(CELEBRATION_ID);
-    }
-    expect(new Set(made.flatMap((m) => m.reactions.map((r) => r.specialEffect))).size).toBe(1);
+    expect(made.length).toBeGreaterThan(5);
+    for (const m of made)
+      expect(
+        m.reactions.map((r) => [r.formula, r.moment, r.specialEffect.id]),
+        m.id,
+      ).toEqual([
+        ['d*', 'result', CELEBRATION_ID],
+        ['d*', 'throw', THEME_TRAIL_ID],
+      ]);
+    expect(new Set(made.flatMap((m) => m.reactions.map((r) => r.specialEffect))).size).toBe(2);
   });
 
   it('knows the theme whatever DsN`s "Material special effects" checkbox says', () => {
@@ -230,7 +230,7 @@ describe('v2 theme celebrations as material reactions', () => {
     const box = board();
     const get = vi.fn(() => true);
     vi.stubGlobal('game', { settings: { get } });
-    expect(celebrationClass(DiceSFX, { index }).IGNORE_PHOTOSENSITIVE_MODE).toBe(true);
+    expect(celebrationClass(DiceSFX, { finder: { index } }).IGNORE_PHOTOSENSITIVE_MODE).toBe(true);
     const gold = theme('gold-polished');
     const dice = dieOf(box, dsnAppearance(gold).global);
     const { sfx, played } = await celebrate(box, dice);
@@ -239,6 +239,95 @@ describe('v2 theme celebrations as material reactions', () => {
     expect(sfx.sounds).toEqual([`fx/${gold.rules[0].sound.builtin}.ogg`]);
     const reactions = createReactions({ getBox: () => box });
     expect(reactions.play(dice, { id: 'light-burst' })).toBe(false);
+  });
+
+  describe('an add-on`s rules', () => {
+    const make = (rules, extra = {}) =>
+      normalizeTheme(
+        {
+          id: `pack.${extra.slug ?? 'a'}`,
+          name: 'A',
+          appearance: {
+            body: { type: 'opaque', color: '#123456' },
+            numbers: { fill: 'paint' },
+            ...extra.appearance,
+          },
+          rules,
+        },
+        'addon',
+      );
+    const finderOf = (...themes) => ({ index: themeIndex(themes) });
+    const files = { effectSound: (sound) => sound?.src ?? null };
+    async function land(finder, t, { result = 4, type = 'd6', role = 'basic' } = {}) {
+      const box = board();
+      const dice = dieOf(box, dsnAppearance(t).global);
+      Object.assign(dice.die, { type, result, role });
+      const Celebration = celebrationClass(DiceSFX, { finder, voices: files });
+      const sfx = new Celebration(box, dice);
+      const volumes = [];
+      sfx.playSound = (src, volume) => volumes.push([src, volume]);
+      return { played: await sfx.play(), volumes, dice, box };
+    }
+
+    it('plays a landing`s own sound file at its volume, with no effect', async () => {
+      const t = make([{ id: 'land', sound: { src: 'modules/pack/x.ogg', volume: 0.4 } }]);
+      const { played, volumes } = await land(finderOf(t), t);
+      expect(volumes).toEqual([['modules/pack/x.ogg', 0.4]]);
+      expect(played).toBe(false);
+    });
+
+    it('takes the theme set for the damage type when several share one look', async () => {
+      const plain = make([{ id: 'l', sound: { src: 'a.ogg' } }]);
+      const copy = make([{ id: 'l', sound: { src: 'b.ogg' } }], { slug: 'b' });
+      const finder = finderOf(plain, copy);
+      DAMAGE_THEMES.set('slashing', 'pack.b');
+      try {
+        expect((await land(finder, plain)).volumes[0][0]).toBe('a.ogg');
+        expect((await land(finder, plain, { role: 'slashing' })).volumes[0][0]).toBe('b.ogg');
+      } finally {
+        DAMAGE_THEMES.clear();
+      }
+    });
+
+    it('hands Animater a rule`s moment once per roll, from the active GM', async () => {
+      const moment = vi.fn();
+      const user = { id: 'gm' };
+      const modules = new Map([['animater', { active: true, api: { moment } }]]);
+      const t = make([{ id: 'm', moment: { kind: 'pulse', heard: '', colour: '#ff0000' } }]);
+      vi.stubGlobal('game', { user, users: { activeGM: { id: 'other' } }, modules });
+      await land(finderOf(t), t);
+      expect(moment).not.toHaveBeenCalled();
+      game.users.activeGM = user;
+      await land(finderOf(t), t);
+      await land(finderOf(t), t);
+      expect(moment.mock.calls).toEqual([
+        [{ kind: 'pulse', where: 'screen', colour: '#ff0000', heard: '' }],
+      ]);
+    });
+
+    it('draws a look`s own trail, and only that one', async () => {
+      const t = make([], { appearance: { trail: { element: 'void', colors: ['#4a1866'] } } });
+      const plain = make([], { slug: 'b', appearance: { body: { type: 'opaque', color: '#aa0000' } } });
+      const material = new DiceMaterial('x', 'x');
+      celebrationReaction(DiceSFX, { finder: finderOf(t, plain) })(material);
+      const Trail = material.reactions[1].specialEffect;
+      const Role = trailClass(DiceSFX, 'role');
+      const box = board();
+      const start = async (Class, theme, role) => {
+        const dice = dieOf(box, dsnAppearance(theme).global);
+        dice.die.role = role;
+        const sfx = new Class(box, dice);
+        return { sfx, dice, played: await sfx.play() };
+      };
+      expect((await start(Trail, plain, 'fire')).played).toBe(false);
+      const own = await start(Trail, t, 'basic');
+      expect(own.played).toBe(true);
+      const role = new Role(box, own.dice);
+      own.dice.die.role = 'fire';
+      await role.play();
+      role.render();
+      expect(role.destroyed).toBe(true);
+    });
   });
 
   it('an effect played from the module API keeps DsN drawing while it runs', () => {

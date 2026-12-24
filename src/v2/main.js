@@ -6,7 +6,17 @@ import {
   TabletopObject,
 } from 'dice-so-nice/api.js';
 import { registerEffects } from './effects/classes.js';
-import { celebrationReaction, createReactions, registerReactions } from './effects/reactions.js';
+import {
+  petVolumeOfDie,
+  petVolumeOfUser,
+  registerThemeApi,
+} from './api/register.js';
+import {
+  celebrationReaction,
+  createReactions,
+  createThemeFinder,
+  registerReactions,
+} from './effects/reactions.js';
 import { registerLighting } from './lighting.js';
 import { registerBodies } from './materials/bodies.js';
 import { registerInks } from './materials/inks.js';
@@ -17,11 +27,18 @@ import { openPetWindow, registerPetWindow } from './pets/window.js';
 import { registerQuality } from './quality/controller.js';
 import { registerSounds } from './sounds/register.js';
 import { createVoices, registerVoiceSettings } from './sounds/voices.js';
-import { BUILTIN_THEMES } from '../themes/themes.js';
-import { openThemeBrowser, registerThemeBrowser } from './themes/browser.js';
+import { registerActorThemes } from './themes/actors.js';
+import { openThemeBrowser, refreshThemeBrowser, registerThemeBrowser } from './themes/browser.js';
+import {
+  chosenId,
+  createChoice,
+  registerChoice,
+  registerThemeSettings,
+} from './themes/choice.js';
 import { dsnAppearance } from './themes/dsn-look.js';
 import { defineFonts, preloadFonts, registerFonts } from './themes/fonts.js';
 import { registerIconSystems } from './themes/icons.js';
+import { themeById } from './themes/library.js';
 import { carryThemes } from './themes/migrate.js';
 
 export const DSN_ID = 'dice-so-nice';
@@ -39,7 +56,7 @@ export function onDiceSoNiceReady(dice3d) {
     console.error('dicer: cannot register the impact sounds', err);
   }
   try {
-    const react = celebrationReaction(DiceSFX, { voices });
+    const react = celebrationReaction(DiceSFX, { voices, finder });
     registerBodies(dice3d, DiceMaterial, react);
     registerResin(dice3d, DiceMaterial, react);
   } catch (err) {
@@ -62,22 +79,56 @@ export function onDiceSoNiceReady(dice3d) {
   }
 }
 
+async function startThemes(dice3d) {
+  const before = chosenId(game.user);
+  try {
+    const api = registerThemeApi(dice3d, DiceSystem, {
+      module: game.modules.get(MODULE),
+      choice,
+      finder,
+      refreshBrowser: refreshThemeBrowser,
+    });
+    Hooks.callAll('dicer.ready', api);
+  } catch (err) {
+    console.error('dicer: cannot set up the theme API', err);
+  }
+  try {
+    await carryThemes();
+  } catch (err) {
+    console.error('dicer: cannot carry over the Dicer 1 theme', err);
+  }
+  choice.start({ named: before, changed: chosenId(game.user) !== before });
+}
+
 Hooks.once('diceSoNiceReady', (dice3d) => {
   onDiceSoNiceReady(dice3d);
-  carryThemes().catch((err) => console.error('dicer: cannot carry over the Dicer 1 theme', err));
+  startThemes(dice3d);
 });
 
 registerInsideMotion();
 registerQuality();
 const voices = createVoices();
-const pets = registerPets(TabletopObject, Hooks, createPets({ TabletopObject, voices }));
+const finder = createThemeFinder();
+const choice = registerChoice(createChoice());
+const pets = registerPets(
+  TabletopObject,
+  Hooks,
+  createPets({
+    TabletopObject,
+    voices,
+    voiceOfUser: petVolumeOfUser,
+    voiceOfDie: petVolumeOfDie(finder),
+  }),
+);
+registerActorThemes();
 registerLaunch();
 const reactions = registerReactions(Hooks, createReactions());
 
 Hooks.once('init', () => {
   defineFonts();
   preloadFonts(registerFonts());
-  registerThemeBrowser();
+  registerThemeSettings(choice);
+  registerThemeBrowser(game.settings, choice.use);
   registerPetWindow();
   registerVoiceSettings();
   const module = game.modules.get(MODULE);
@@ -85,7 +136,7 @@ Hooks.once('init', () => {
     module.api = {
       openThemes: openThemeBrowser,
       themeLook: (id) => {
-        const theme = BUILTIN_THEMES.find((t) => t.id === id);
+        const theme = themeById(id);
         return theme ? dsnAppearance(theme) : null;
       },
       playEffect: reactions.play,

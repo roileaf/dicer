@@ -219,6 +219,10 @@
         "Name": "Pets cheer for others",
         "Hint": "Your pets cheer when other players roll well."
       },
+      "petAccessories": {
+        "Name": "Pet accessories",
+        "Hint": "Show the things add-on modules put on pets, a seasonal hat for example."
+      },
       "handRollTypes": {
         "Name": "Dice rolled by hand",
         "Hint": "The dice types Dicer sets to its method for you (console only). None chosen: all, unless you set dice to Dicer in Foundry's Dice settings yourself."
@@ -1565,7 +1569,9 @@
         "Suspended": "Suspended in the resin",
         "StripHint": "A band along every edge of the die.",
         "Hollow": "Hollow numbers",
-        "HollowHint": "Only the outline of each number is drawn, and the die shows through. The ink of the numbers is in Dice So Nice's Ink list."
+        "HollowHint": "Only the outline of each number is drawn, and the die shows through. The ink of the numbers is in Dice So Nice's Ink list.",
+        "Addon": "Add-on surface",
+        "AddonNone": "None"
       },
       "Ink": {
         "enamel": "Enamel"
@@ -1580,8 +1586,11 @@
         "Applied": "Your dice are now {name}.",
         "Carried": "Dicer 2 kept your theme: {name}.",
         "CarriedProfile": "Your earlier Dice So Nice look is saved as the profile \"{profile}\" in Dice So Nice's settings, under Profiles & Data.",
-        "NotCarried": "Dicer 2 can't use one of the themes you had in Dicer 1, because it was made by a player or came from a module. Pick one under Browse themes in Dicer's settings.",
-        "NoPictures": "Your 3D dice are hidden, so the themes have no pictures."
+        "NotCarried": "Dicer 2 can't find one of the themes you had in Dicer 1. It may come from a module that is switched off now. Pick one under Browse themes in Dicer's settings.",
+        "NoPictures": "Your 3D dice are hidden, so the themes have no pictures.",
+        "Settings": "Dice So Nice's dice settings",
+        "Stub": "This theme loads when you pick it.",
+        "LoadFailed": "{name} could not be loaded."
       },
       "Effects": {
         "trail": "Elemental trail",
