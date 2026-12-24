@@ -7,10 +7,10 @@
  * is ever computed for a die the current user may not see. Keep it that way: never call
  * `decorate` from anywhere a ghost or none view could reach.
  */
-import { normalizeRules, matchRule, effectiveRules, dsnDefaultsToRules, setRules } from './rules.js';
+import { normalizeRules, matchRule, effectiveRules, dsnDefaultsToRules, setRules, isLanding } from './rules.js';
 import { outcomeOf, roleOf, damageTypesByTerm, KNOWN_DAMAGE_TYPES } from './roll-context.js';
 import { getShape, dieTypeForFaces, dsnTypeOf } from '../core/dice-shapes.js';
-import { findTheme, readThemeList } from '../themes/themes.js';
+import { ADDON_THEMES, findTheme, readThemeList } from '../themes/themes.js';
 
 /**
  * @typedef {{ ruleId: string, effect: object|null, sound: object|null, macro: string|null,
@@ -235,6 +235,8 @@ export function createFxResolver({
         if (dead) return out;
         // A theme chosen by the viewer's own damage override never brings its rules (the roller's decide).
         const dieRules = rulesOf(look?.themeSource === 'viewer' ? undefined : look?.themeId, look?.system);
+        // A registered theme's landing rules are its landing: a custom damage sound replaces theirs too.
+        const replaced = custom && theme.themeId === look?.themeId && ADDON_THEMES.has(theme.themeId);
         if (!dieRules.length && !landing && !custom) return out;
         const value = result?.result;
         const faces = term?.faces;
@@ -263,6 +265,10 @@ export function createFxResolver({
           userId: rollerId ?? undefined,
           outcome,
         };
+        // A die the system tagged for a Dice So Nice trigger (options.sfx {id, result}: Daggerheart's
+        // Hope, Fear or critical) also matches rules on that trigger and result.
+        const sfx = isObj(term) && isObj(term.options) && term.options.sfx;
+        const tagged = isObj(sfx) && sfx.id && { ...die, type: sfx.id, dsnType: sfx.id, label: String(sfx.result) };
         const fx = [];
         if (landing || custom) {
           fx.push({
@@ -277,7 +283,7 @@ export function createFxResolver({
         }
         for (const rule of dieRules) {
           if (!fxOn && !(typeof rule.macro === 'string' && rule.macro)) continue;
-          if (!safe(() => matchRule(rule, die), false)) continue;
+          if (!safe(() => matchRule(rule, die) || (tagged && matchRule(rule, tagged)), false)) continue;
           if (!fxOn) {
             // Effects off: the roller's macro still runs, with no effect, sound or slow motion.
             fx.push({
@@ -295,7 +301,7 @@ export function createFxResolver({
           fx.push({
             ruleId: rule.id,
             effect,
-            sound: rule.sound ?? null,
+            sound: replaced && rule.source === 'theme' && isLanding(rule) ? null : (rule.sound ?? null),
             moment: rule.moment ?? null,
             token: speakerToken,
             user: rollerId, // who rolled it (a crit scene's title card names them)
@@ -328,6 +334,9 @@ export function createFxResolver({
  */
 export function dicerRules({ animater = false } = {}) {
   const rules = [{ id: 'dicer-attack-glint', name: 'Attack dice glint', die: 'd20', context: { role: 'attack' }, effect: { id: 'glint' } }];
+  // Daggerheart's duality dice (the die the system tags with options.sfx: Hope, Fear, or both on a critical)
+  for (const [label, id, color, sound] of [['hope', 'sparkles', '#ffe760'], ['fear', 'smoke', '#8b3cff'], ['critical', 'celebrate', '#ffe27a', 'fanfare']])
+    rules.push({ id: 'dicer-duality-' + label, name: 'Daggerheart: ' + label, die: 'daggerheart-duality-trigger', result: { kind: 'label', label }, effect: { id, color }, sound: sound && { builtin: sound } });
   if (animater)
     rules.push(
       { id: 'dicer-animater-crit', name: 'Animater: critical success', die: 'd20', outcome: 'critical-success', moment: { kind: 'pulse', colour: '#ffcf4a', strength: 0.35 } },

@@ -1,6 +1,7 @@
 import { dropCoreDiceSound } from './foundry/core-dice-sound.js';
 import { createPhysicsWorker, PhysicsClient } from './physics/physics-client.js';
 import { computeHulls } from './physics/hulls.js';
+import { computeReaders } from './physics/readers.js';
 import { DiceRenderer } from './render/renderer.js';
 import { loadDigitAtlas } from './render/sdf-atlas.js';
 import { onLookExtrasReady } from './render/extras-loader.js';
@@ -18,8 +19,8 @@ import {
 } from './hand/shell.js';
 import { createFontAtlases, createFontWorker } from './fonts/font-atlas.js';
 import { createQualityController } from './render/quality-controller.js';
-import { createWarmup, createAppearanceRewarm } from './render/warmup.js';
-import { userWarmupLooks } from './render/user-looks.js';
+import { createWarmup, createAppearanceRewarm, lookFlagsChanged } from './render/warmup.js';
+import { userWarmupLooks, warmEntry, WARMUP_TERMS } from './render/user-looks.js';
 import { DiceBox } from './throw/dice-box.js';
 import { planThrow } from './throw/throw-planner.js';
 import { createMessageGate } from './foundry/message-gate.js';
@@ -32,7 +33,7 @@ import { emitRollAreasChanged } from './areas/area-store.js';
 import { startEngine, announceReady } from './foundry/startup.js';
 import { createDice3dApi, createDebugCounters, materialReadyNotifier } from './api/dice3d.js';
 import { createRegistry } from './compat/registry.js';
-import { createLookResolver } from './compat/resolve-looks.js';
+import { createLookResolver, bodyTint } from './compat/resolve-looks.js';
 import { createGhostDecorate } from './compat/ghost-look.js';
 import { facesFor, atlasGlyphTest } from './compat/faces.js';
 import { createFaceTextures, FACE_FONT_FAMILY } from './render/face-textures.js';
@@ -79,6 +80,8 @@ let dice3d = null; // game.dice3d, once activate() made it
 let soundEngine = null; // impact and result sounds; its synth is a lazy chunk
 let effectLayer = null; // trigger effects; its library is a lazy chunk
 let petDeps = null; // what the lazy pet chunk's layer is made from
+let petWarm = null; // the pet layer's warm-up while it compiles: the next roll waits for it
+const PET_WARM_WAIT_MS = 1500;
 let tray = null; // this screen's dice tray (the lazy tray chunk), once loaded
 let trayDeps = null; // what it is made from (activate sets them)
 let trayEditing = false; // the Dice tray window is open (the tray shows while it is)
@@ -161,7 +164,7 @@ function playAnimaterMoment(m, preview, die, token) {
     return;
   }
   const held = !['pulse', 'shake', 'shock', 'dust'].includes(m.kind);
-  api.moment({ kind: m.kind, where: at ? 'point' : id ? 'tokens' : 'screen', ...(at && { x: at.x, y: at.y, radius: 2.5 * (canvas.grid?.size || 100) }), ...(id && { ids: [id] }), ...(m.colour && { colour: m.colour }), ...(m.strength !== undefined && { strength: m.strength }), ...(held && { ms: 1500, fade: 400 }) });
+  api.moment({ kind: m.kind, where: at ? 'point' : id ? 'tokens' : 'screen', ...(at && { x: at.x, y: at.y, radius: 2.5 * (canvas.grid?.size || 100) }), ...(id && { ids: [id] }), ...(m.colour && { colour: m.colour }), ...(m.strength !== undefined && { strength: m.strength }), ...(held && { ms: 1500, fade: 400 }), ...(m.heard !== undefined && { heard: m.heard }), ...(m.sound && { sound: m.sound }) });
 }
 
 /** game.dice3d._debug.fxPlays / resultSounds: counted where effects start and sounds are requested. */
@@ -281,6 +284,11 @@ const sendHand = (m) =>
  * skipped; nothing usable gives the default.
  */
 export const getAppearance = () => {
+  const look = ownDefaultLook();
+  const tint = getSetting('playerColorDice') ? bodyTint(game.user?.color) : null;
+  return tint ? { ...look, body: { ...look.body, ...tint } } : look;
+};
+const ownDefaultLook = () => {
   const quiet = () => {};
   const themes = {
     worldThemes: readThemeList(getSetting('worldThemes'), 'world', quiet),
@@ -305,11 +313,16 @@ const rgbOf = (c) => (Array.isArray(c?.rgb) ? c.rgb : null);
  * The diceLighting setting on the dice scene: scene mode follows the canvas's darkness and
  * ambient colours (re-read on lightingRefresh).
  */
+let litKey;
 function lightDice() {
   const env = globalThis.canvas?.environment;
-  diceRenderer?.sceneApi?.setLighting?.(
-    lightingFor(getSetting('diceLighting'), { darkness: env?.darknessLevel, daylight: rgbOf(env?.colors?.ambientDaylight), night: rgbOf(env?.colors?.ambientDarkness) }),
-  );
+  const lighting = lightingFor(getSetting('diceLighting'), { darkness: env?.darknessLevel, daylight: rgbOf(env?.colors?.ambientDaylight), night: rgbOf(env?.colors?.ambientDarkness) });
+  // lightingRefresh fires on every perception refresh (any token with vision moving): only a real
+  // change of darkness or colour (or a new renderer: activate clears litKey) re-lights and wakes.
+  const key = JSON.stringify(lighting);
+  if (key === litKey) return;
+  litKey = key;
+  diceRenderer?.sceneApi?.setLighting?.(lighting);
   diceBox?.wake?.();
 }
 
@@ -393,6 +406,11 @@ let userLooks = () => [];
 /** The actors' looks and the themes a module named (render/actor-looks.js, in the lazy theme API chunk). */
 let moreLooks = () => [];
 let lookResolver = null;
+let ownLook = null; // this user's own look for a die of `faces` faces (the typed-in dice window)
+/** This user's dice per die type as a roll resolves them (module set, faces, model): what the warm-up builds. */
+let ownSpecs = () => null;
+let lookWarm = null; // the editors' table warm-up (render/warm-extras.js createLookWarm), once asked for
+let rebuilt = null; // the warm-up the last quality change started (a raise holds its set until it ends)
 
 const warmUp = createWarmup({
   getBox: () => diceBox,
@@ -409,12 +427,16 @@ function rewarmSoon() {
   otherLookTimer = setTimeout(warmUp, 1000);
 }
 function onOtherUserLook(user, changes) {
-  if (user?.id !== game.user?.id && changes?.flags?.dicer) rewarmSoon();
+  const recolored = changes && 'color' in changes && getSetting('playerColorDice');
+  if (user?.id === game.user?.id) {
+    if (recolored) appearanceRewarm.onSettingChange();
+  } else if (lookFlagsChanged(changes) || recolored) rewarmSoon();
 }
 
 /**
  * The look, a feature flag or the tier changed: new rolls get rebuilt materials, rolls in
  * flight keep theirs (unless a shader failed: then they move onto the rebuilt ones too).
+ * Returns the warm-up's promise.
  */
 function refreshMaterials({ replaceInFlight = false } = {}) {
   if (!diceBox) return;
@@ -424,7 +446,7 @@ function refreshMaterials({ replaceInFlight = false } = {}) {
     console.error('dicer: cannot rebuild dice materials', err);
   }
   appearanceRewarm.markWarmed();
-  warmUp();
+  return warmUp();
 }
 
 /** The raw world settings storage (a WorldSettings collection); DSN's scope is not registered. */
@@ -525,7 +547,7 @@ const appearanceRewarm = createAppearanceRewarm({
 let updateUserHook = null;
 
 function onLookChange(key, value) {
-  if (key === 'worldDefaultTheme' || key === 'lockPlayerLooks') {
+  if (key === 'worldDefaultTheme' || key === 'lockPlayerLooks' || key === 'playerColorDice') {
     appearanceRewarm.onSettingChange();
     return;
   }
@@ -666,6 +688,19 @@ Hooks.on('getSceneControlButtons', (c) => {
 const dockChat = (e) => dormant || import('./ui/chat-tray.js').then((m) => m.dock(e, loadHand));
 for (const h of ['renderChatInput', 'renderChatLog']) Hooks.on(h, (a, e) => dockChat(e));
 
+// Typed-in dice: the chat button (manualButton) and the die shapes in Foundry's dice entry window.
+const manual = () => import('./ui/manual-entry.js');
+const dockManual = (e, force) => {
+  if (!dormant && (force || getSetting('manualButton'))) manual().then((m) => m.dockToggle(e, syncHand));
+};
+for (const h of ['renderChatInput', 'renderChatLog']) Hooks.on(h, (a, e) => dockManual(e));
+// manualEntry (the button, the settings window or a BBMM lock) switches this browser's dice
+const syncManual = () => dormant || manual().then((m) => m.syncManual(syncHand));
+Hooks.on('renderRollResolver', (app, el) => {
+  if (!dormant && getSetting('manualDiceForm') && el.querySelector('[data-method="manual"]'))
+    manual().then((m) => m.decorate(app, el, ownLook));
+});
+
 Hooks.once('init', () => {
   // an old cached dicer.js after an update: fetch the new one and reload, once
   const warnStale = () => ui.notifications.warn(game.i18n.localize('DICER.Notice.Stale'), { permanent: true });
@@ -692,11 +727,12 @@ Hooks.once('init', () => {
     onQualityChange,
     onSoundChange,
     onHandChange: () => (syncHand(), resetControls()), // and the tray tool
-    onLayerChange: () => layerDice(),
+    onLayerChange: layerDice,
     onLightingChange: () => lightDice(),
     onTrayChange: () => syncTray(),
     onGrabChange: (on) => syncGrab(diceBox, on),
     onInstalledDiceChange: () => loadInstalled(),
+    onManualChange: (entry) => (entry ? syncManual() : dockManual(null, true)),
   });
   try {
     registerHandMethod(); // CONFIG.Dice.fulfillment.methods.dicer with the DicerResolver
@@ -796,6 +832,7 @@ Hooks.once('ready', async () => {
   }).catch((err) => console.warn('dicer: cannot move the look setting to theme', err));
   migratePetStay(game.settings.storage.get('client'), (k, v) => game.settings.set('dicer', k, v));
   syncHand();
+  if (getSetting('manualEntry') || Object.keys(getSetting('manualStash') ?? {}).length) syncManual();
   Promise.all([migrateFromDsn(), lookMigrated])
     .then(() => mirrorLookIfMissing(game.user, getSetting('theme')))
     .catch((err) => console.warn('dicer: cannot mirror the theme setting to the user flag', err));
@@ -804,8 +841,9 @@ Hooks.once('ready', async () => {
     // loadDigitAtlas appends /digits.json and /digits.png to this folder.
     loadAtlas: () => loadDigitAtlas(foundry.utils.getRoute('modules/dicer/assets/fonts')),
     // No initial area: DiceBox sends the real one through resize() on construction.
+    // The face readers let every throw nudge a die that comes to rest cocked.
     createPhysics: () =>
-      new PhysicsClient(createPhysicsWorker, { hulls: computeHulls() }),
+      new PhysicsClient(createPhysicsWorker, { hulls: computeHulls(), readers: computeReaders() }),
     createRenderer: () =>
       new DiceRenderer({
         container: createLayer(),
@@ -829,6 +867,18 @@ Hooks.once('ready', async () => {
         atlas,
         notify: (message) => ui.notifications?.info(message),
         localize: (key) => game.i18n.localize(key),
+        // a raise waits for no dice on screen (also none held for a throw)
+        busy: () => diceBox?.activeRolls > 0 || diceBox?.showingRolls > 0,
+        // A raise compiles its tier's own-look programs (and environment) first, and holds them
+        // until the rebuild after the 'raise' event has its materials, which then reuse them.
+        prepare: async (tier, config, flags) => {
+          const { materials, geometry, fades, release } = diceBox.acquireWarmup(undefined, null, flags);
+          await renderer.warmup(materials, geometry, fades, { envResolution: config.envResolution }).catch((err) => {
+            release();
+            throw err;
+          });
+          return (applied) => (applied ? Promise.resolve(rebuilt).then(release, release) : release());
+        },
       });
       faceTextures = createFaceTextures({ loadImage: loadFaceImage, loadFont: loadFaceFont });
       soundEngine?.dispose();
@@ -870,7 +920,10 @@ Hooks.once('ready', async () => {
         getTier: () => quality.config,
         getSetting,
         playSound: (sound) => soundEngine?.result(sound),
-        warm: (objects) => renderer.warmObjects(objects),
+        warm: (objects) => {
+          const p = (petWarm = renderer.warmObjects(objects).finally(() => petWarm === p && (petWarm = null)));
+          return p;
+        },
         wake: () => box?.wake(),
         activeRolls: () => box?.activeRolls ?? 0,
         holding: () => box?.holding, // H-8: pets hold still while dice are held
@@ -903,13 +956,17 @@ Hooks.once('ready', async () => {
         pet: () => getPets() ?? (preloadPetsNow(), null),
         fonts: fontAtlases,
         onLayer: layerDice,
+        warmSpecs: () => ownSpecs(),
+        petReady: () => petWarm && Promise.race([petWarm, new Promise((r) => setTimeout(r, PET_WARM_WAIT_MS))]),
       });
       return box;
     },
     activate: ({ renderer, diceBox: box }) => {
       diceBox = box;
       diceRenderer = renderer;
+      litKey = null;
       lightDice();
+      layerDice(); // the saved diceAboveWindows, on this (new) canvas: onChange only fires on a change
       // Each die resolves its look from its roll's options and its roller's flag; custom die
       // types are shaped through the registry.
       // Model urls go through the same routeOf as face images: one url policy.
@@ -930,6 +987,7 @@ Hooks.once('ready', async () => {
         getWorldThemes: () => getSetting('worldThemes'),
         getWorldDefaultTheme: () => getSetting('worldDefaultTheme'),
         getLockPlayerLooks: () => getSetting('lockPlayerLooks'),
+        getPlayerColorDice: () => getSetting('playerColorDice'),
         damageOverDiceSet: () => getSetting('damageOverDiceSet'),
         // Preset faces the digit atlas cannot draw become image / text face layers.
         facesFor: presetFaces,
@@ -937,7 +995,10 @@ Hooks.once('ready', async () => {
       lookResolver = resolver;
       // a user's own look for a die: no message, roll, actor or damage theme
       const userLook = (id, term) => resolver.decorate(null, null, id)(term, null, 0)?.appearance;
-      userLooks = () => userWarmupLooks({ users: game.users?.contents ?? [], viewerId: game.user?.id, lookOf: userLook });
+      ownLook = (faces) => userLook(game.user?.id, { faces, options: {} });
+      const userDie = (id, term) => resolver.decorate(null, null, id)(term, null, 0);
+      ownSpecs = () => WARMUP_TERMS.map((term) => userDie(game.user?.id, term));
+      userLooks = () => userWarmupLooks({ users: game.users?.contents ?? [], viewerId: game.user?.id, lookOf: (id, term) => warmEntry(userDie(id, term)) });
       const ghostDecorateFor = createGhostDecorate({ getSetting, lookOf: userLook });
       const plan = (roll, opts) => planThrow(roll, { shapeFor: resolver.shapeFor, ...opts });
       // Trigger effects ride the same decorator, which the gate and showForRoll call for real
@@ -1031,6 +1092,9 @@ Hooks.once('ready', async () => {
         getFonts: () => fontAtlases,
         getTier: () => quality?.tier,
         getQualityDrops: () => quality?.drops ?? [],
+        // the editors' looks on the table (the lazy warm-extras chunk keeps one coalescing queue)
+        warmLooks: (specs) =>
+          (lookWarm ??= import('./render/warm-extras.js').then((m) => m.createLookWarm({ getBox: () => diceBox, getRenderer: () => diceRenderer }))).then((warm) => warm(specs)),
       });
       dice3d = api;
       game.dice3d = api;
@@ -1059,7 +1123,11 @@ Hooks.once('ready', async () => {
       // The look-extras chunk landed: later rolls draw the real looks, not their fallbacks.
       stopLookExtras = onLookExtrasReady(refreshMaterials);
       // 'shader': the low fallback or the P2-R12 safe flags; dice in flight move over too.
-      quality.onChange((event) => refreshMaterials({ replaceInFlight: event.reason === 'shader' }));
+      // 'settle': the quiet moment after a mid-roll drop, compiled for the environment put off then.
+      quality.onChange((event) => {
+        rebuilt =
+          event.reason === 'settle' ? warmUp() : refreshMaterials({ replaceInFlight: event.reason === 'shader' });
+      });
       // three rebuilds every program lazily on a restored context: compile them ahead again.
       renderer.onContextRestored(() => warmUp());
       // Once the probe has picked the tier: rebuild for it and compile ahead of the first roll.
@@ -1073,6 +1141,7 @@ Hooks.once('ready', async () => {
     appearanceRewarm.dispose();
     clearTimeout(otherLookTimer);
     userLooks = () => [];
+    ownSpecs = () => null;
     lookResolver = null;
     if (updateUserHook !== null) Hooks.off('updateUser', updateUserHook);
     updateUserHook = null;

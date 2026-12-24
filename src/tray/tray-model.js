@@ -17,6 +17,9 @@ export const TRAY_SHAPES = ['rect', 'round', 'hex', 'octagon'];
 export const TRAY_DESIGNS = ['sigil', 'moon', 'compass', 'skull'];
 export const TRAY_MODES = ['table', 'mine', 'none'];
 export const TRAY_SHOW = ['always', 'rolls'];
+/** How the Image surface's picture fits the floor: cover it (cropping), show it whole, or stretch it. */
+export const TRAY_IMAGE_FITS = ['cover', 'contain', 'stretch'];
+const FIT_SIZE = { cover: 'cover', contain: 'contain', stretch: '100% 100%' };
 /** The table sound of each surface (synth.js SURFACES). */
 const SURFACE_SOUND = {
   felt: 'felt',
@@ -35,6 +38,7 @@ export const DEFAULT_TRAY = Object.freeze({
   // the Image surface's picture: how much of it shows over the tray colour, and how dark it is
   imageOpacity: 1,
   imageDarkness: 0,
+  imageFit: 'cover',
   rim: Object.freeze({ style: 'wood', color: '#4a2f1b', width: 16 }),
   radius: 10,
   design: Object.freeze({ src: '', color: '#d8b25a', size: 0.55, opacity: 0.7 }),
@@ -72,6 +76,7 @@ export function normalizeTray(raw) {
     image,
     imageOpacity: num(t.imageOpacity, 0, 1, DEFAULT_TRAY.imageOpacity),
     imageDarkness: num(t.imageDarkness, 0, 1, DEFAULT_TRAY.imageDarkness),
+    imageFit: TRAY_IMAGE_FITS.includes(t.imageFit) ? t.imageFit : DEFAULT_TRAY.imageFit,
     rim: {
       style: TRAY_RIMS.includes(rim.style) ? rim.style : DEFAULT_TRAY.rim.style,
       color: color(rim.color, DEFAULT_TRAY.rim.color),
@@ -209,6 +214,7 @@ export function trayStyle(look, route = (p) => p) {
     '--dicer-tt-design-opacity': design ? String(t.design.opacity) : '0',
     '--dicer-tt-color': t.color,
     '--dicer-tt-image': t.surface === 'image' ? `url("${route(t.image)}")` : 'none',
+    '--dicer-tt-image-size': FIT_SIZE[t.imageFit],
     '--dicer-tt-veil': t.surface === 'image' ? veil(t) : 'rgba(0, 0, 0, 0)',
     '--dicer-tt-rim': t.rim.color,
     '--dicer-tt-rim-width': `${t.rim.width}px`,

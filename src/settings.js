@@ -161,6 +161,7 @@ export const resetControls = () => {
  * @param {() => void} [callbacks.onTrayChange] runs when a dice tray setting changes
  * @param {(value: boolean) => void} [callbacks.onGrabChange] runs when grabDice changes
  * @param {() => void} [callbacks.onInstalledDiceChange] runs when installedDice changes (every client)
+ * @param {(entry?: boolean) => void} [callbacks.onManualChange] runs when manualButton changes (every client), or with true when manualEntry does
  */
 export function registerSettings({
   onAreaChange,
@@ -176,8 +177,18 @@ export function registerSettings({
   onTrayChange,
   onGrabChange,
   onInstalledDiceChange,
+  onManualChange,
 } = {}) {
   const t = (key) => `DICER.Settings.${key}`;
+  // Foundry lists menus in the order they are registered: the theme browser and the
+  // appearance editor first, at the top of Dicer's settings.
+  registerEditorMenu(t, 'themeBrowser', 'fa-solid fa-dice-d20', () =>
+    import('./ui/theme-browser.js').then((m) => m.openThemeBrowser),
+  );
+  // The appearance editor: everyone designs looks and saves them as their own themes; the GM also as world themes.
+  registerEditorMenu(t, 'appearanceEditor', 'fa-solid fa-palette', () =>
+    import('./ui/appearance-editor.js').then((m) => m.openAppearanceEditor),
+  );
   register('enabled', {
     name: t('enabled.Name'),
     hint: t('enabled.Hint'),
@@ -258,16 +269,8 @@ export function registerSettings({
     default: 'table',
     onChange: () => onTrayChange?.(),
   });
-  register('trayShow', {
-    name: t('trayShow.Name'),
-    hint: t('trayShow.Hint'),
-    scope: 'user',
-    config: true,
-    type: String,
-    choices: Object.fromEntries(['always', 'rolls'].map((k) => [k, t(`trayShow.Choices.${k}`)])),
-    default: 'always',
-    onChange: () => onTrayChange?.(),
-  });
+  // 'always' | 'rolls' (tucked away: in only while dice roll); the tray's own tuck button and pull tab set it
+  register('trayShow', { scope: 'user', config: false, type: String, default: 'always', onChange: () => onTrayChange?.() });
   register('petTray', {
     name: t('petTray.Name'),
     hint: t('petTray.Hint'),
@@ -432,7 +435,7 @@ export function registerSettings({
     [
       'petView',
       String,
-      'top',
+      'angled',
       {
         choices: Object.fromEntries(['top', 'angled', 'front'].map((v) => [v, t(`petView.Choices.${v}`)])),
         onChange: onPetStayChange,
@@ -445,6 +448,19 @@ export function registerSettings({
   ]) {
     register(k, { name: t(`${k}.Name`), hint: t(`${k}.Hint`), scope: 'user', config: false, type, default: def, ...more });
   }
+  // Modules written for Dice So Nice read its setting whenever game.dice3d exists (Monk's TokenBar
+  // reveals roll requests by it): without Dice So Nice that read threw. It mirrors Dicer's own.
+  game.settings.register('dice-so-nice', 'immediatelyDisplayChatMessages', {
+    type: Boolean,
+    // read at registration too (Foundry's default ??= null), before Dicer's own setting exists
+    get default() {
+      try {
+        return getSetting('immediatelyDisplayChatMessages') === true;
+      } catch {
+        return false;
+      }
+    },
+  });
   register('immediatelyDisplayChatMessages', {
     name: t('immediatelyDisplayChatMessages.Name'),
     hint: t('immediatelyDisplayChatMessages.Hint'),
@@ -452,6 +468,18 @@ export function registerSettings({
     config: true,
     type: Boolean,
     default: false,
+  });
+  // the hand, physics and physical dice icons in chat card headers; off removes those already drawn
+  register('chatMarks', {
+    name: t('chatMarks.Name'),
+    hint: t('chatMarks.Hint'),
+    scope: 'client',
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: (on) => {
+      if (on === false) for (const m of globalThis.document?.querySelectorAll?.('.dicer-card-mark') ?? []) m.remove();
+    },
   });
   register('hideInitiative', {
     name: t('hideInitiative.Name'),
@@ -509,6 +537,15 @@ export function registerSettings({
     type: Boolean,
     default: false,
     onChange: (value) => onLookChange?.('lockPlayerLooks', value),
+  });
+  register('playerColorDice', {
+    name: t('playerColorDice.Name'),
+    hint: t('playerColorDice.Hint'),
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: (value) => onLookChange?.('playerColorDice', value),
   });
   // The pre-Plan-5 look choice: hidden, read once by migrateLookSetting.
   register('look', {
@@ -712,13 +749,6 @@ export function registerSettings({
   // Dice So Nice add-ons Dicer runs in full while they stay off (compat/installed-dice.js
   // loadDsnAddons): the GM's picked module ids, from the same window; read once, at ready.
   register('dsnAddons', { scope: 'world', config: false, type: Array, default: [] });
-  registerEditorMenu(t, 'themeBrowser', 'fa-solid fa-dice-d20', () =>
-    import('./ui/theme-browser.js').then((m) => m.openThemeBrowser),
-  );
-  // The appearance editor: everyone designs looks and saves them as their own themes; the GM also as world themes.
-  registerEditorMenu(t, 'appearanceEditor', 'fa-solid fa-palette', () =>
-    import('./ui/appearance-editor.js').then((m) => m.openAppearanceEditor),
-  );
   // Opens for everyone: the GM edits, a player gets a read-only preview of their own area (P5-D3).
   registerEditorMenu(t, 'rollAreaEditor', 'fa-solid fa-vector-square', () =>
     import('./ui/area-editor.js').then((m) => m.openAreaEditor),
@@ -796,6 +826,9 @@ export function registerSettings({
     ['elementalDamageInsides', 'world', Boolean, true], // fire, cold and electricity dice get elemental insides
     ['diceTray', 'user', Boolean, true, { onChange: resetControls }], // its tool
     ['chatTray', 'user', Boolean, true], // its chunk follows it (createSetting, updateSetting)
+    ['manualButton', 'world', Boolean, false, { onChange: () => onManualChange?.() }], // the chat button
+    ['manualEntry', 'client', Boolean, false, { onChange: () => onManualChange?.(true) }], // this browser types its dice in (BBMM can lock it)
+    ['manualDiceForm', 'user', Boolean, true], // typed-in dice drawn as big die shapes
   ];
   hand.forEach(([key, scope, type, def, more], i) =>
     register(key, {
@@ -813,11 +846,14 @@ export function registerSettings({
   register('handRollStash', { scope: 'client', config: false, type: Object, default: {} });
   // The entries Dicer wrote itself: only those are ever removed (a user's own Dicer pick stays).
   register('handRollMapped', { scope: 'client', config: false, type: Array, default: [] });
+  // The dice configuration entries the typed-in dice button replaced, restored when it is pressed again.
+  register('manualStash', { scope: 'client', config: false, type: Object, default: {} });
   register('petRestAt', { scope: 'client', config: false, type: Object, default: null }); // where 'placed' pets rest
   registerNoticeSetting();
 }
 
 export function getSetting(key) {
+  if (/^show(Others)?Pets$/.test(key) && game.user?.flags?.dicer?.pet?.[key] === false) return false;
   if (cache.has(key)) return cache.get(key);
   const value = game.settings.get(MODULE_ID, key);
   if (cachable.has(key) && (value == null || (typeof value !== 'object' && typeof value !== 'function'))) {

@@ -5,7 +5,7 @@
  * calls those with game.dice3d. Only modules whose scripts do nothing else are offered (a module that
  * also registers settings, other hooks, wrappers or globals is not run unasked: its other work would
  * happen while it is off; the GM can pick such a module as dice only, and its other hooks are then
- * never called, though its top-level code runs). The GM picks them (ui/installed-dice.js); the world setting `installedDice`
+ * never called, though its top-level code runs, and its start hooks too when its dice are added from one). The GM picks them (ui/installed-dice.js); the world setting `installedDice`
  * holds each pick's id, title and script paths, so every client loads the same scripts.
  */
 import { BufferAttribute, Quaternion } from 'three';
@@ -13,6 +13,8 @@ import { normalizeRule, setRules } from '../effects/rules.js';
 import { addonTextures, loadNormal } from '../render/extras/addon-textures.js';
 
 const DSN_HOOKS = ['diceSoNiceInit', 'diceSoNiceReady'];
+// Foundry's start hooks, in the order they fire: all have fired by the time Dicer loads dice (in its ready hook)
+const STARTED = new Set(['init', 'i18nInit', 'setup', 'ready']);
 const MENTIONS = /diceSoNice(?:Init|Ready)/;
 const REGISTERS = /\.\s*add(?:System|DicePreset|Colorset|Texture|DiceShape)\s*\(/;
 // a hook other than Dice So Nice's
@@ -155,19 +157,48 @@ export async function scanInstalled({ modules, fetchText }) {
 
 /**
  * Runs scripts with a stand-in Hooks and calls their Dice So Nice hooks (init, then ready) with
- * `api`. Returns how many hooks ran; throws what the scripts throw.
+ * `api`. With `start`, a module that adds no Dice So Nice hook at the top of its scripts (an
+ * adventure pack that adds them from a start hook) has its start hooks called first, in Foundry's
+ * order, with an installed Dice So Nice reading as active; its other hooks are still never called.
+ * A script's dynamic imports (`paths[i]` is its own path, for `./` ones) are waited for before its
+ * hooks are counted: Paizo's packs add their Dice So Nice hooks in an async function, after
+ * importing Dice So Nice's api.js. Returns how many Dice So Nice hooks ran; throws what the
+ * scripts throw.
  */
-export async function runDice(texts, api, name = 'module') {
-  const caught = Object.fromEntries(DSN_HOOKS.map((h) => [h, []]));
+export async function runDice(
+  texts,
+  api,
+  name = 'module',
+  { start = false, modules = globalThis.game?.modules, paths = [], esmodule = importModule, route = (p) => globalThis.foundry?.utils?.getRoute?.(p) ?? `/${p}` } = {},
+) {
+  const caught = Object.fromEntries([...DSN_HOOKS, ...STARTED].map((h) => [h, []]));
   const keep = (hook, fn) => {
     if (caught[hook] && typeof fn === 'function') caught[hook].push(fn);
     return 0;
   };
   const hooks = { on: keep, once: keep, off() {}, callAll() {}, call: () => true };
+  const pending = new Set();
+  const importer = (i) => (spec) => {
+    let url = spec;
+    if (typeof spec === 'string' && /^\.{1,2}\//.test(spec) && typeof paths[i] === 'string')
+      url = route(new URL(spec, `https://x/${paths[i]}`).pathname.slice(1));
+    const p = Promise.resolve().then(() => esmodule(url));
+    const done = () => pending.delete(p);
+    pending.add(p);
+    p.then(done, done);
+    return p;
+  };
   for (const [i, text] of texts.entries())
-    new Function('Hooks', 'libWrapper', `${text}\n//# sourceURL=dicer-installed-dice/${name}/${i}.js`)(hooks, undefined);
+    new Function('Hooks', 'libWrapper', '__dicerImport', `${text.replace(/\bimport\s*\(/g, '__dicerImport(')}\n//# sourceURL=dicer-installed-dice/${name}/${i}.js`)(hooks, undefined, importer(i));
+  for (let n = 0; n < 50 && pending.size; n++) {
+    await Promise.allSettled([...pending]);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const late = start && !DSN_HOOKS.some((h) => caught[h].length);
+  const asDsn = (fn) => (late ? withDsnActive(modules, fn) : fn());
+  if (late) for (const h of STARTED) for (const fn of caught[h].splice(0)) await asDsn(() => fn());
   const fns = DSN_HOOKS.flatMap((h) => caught[h]);
-  for (const fn of fns) await fn(api);
+  for (const fn of fns) await asDsn(() => fn(api));
   return fns.length;
 }
 
@@ -175,11 +206,22 @@ export async function runDice(texts, api, name = 'module') {
  * Loads the dice of the picked modules (the `installedDice` setting) not loaded on this page yet,
  * and not active (`isActive(id)`). Each is re-read and re-checked (it may have been updated since
  * it was picked). A pick made as dice only (`diceOnly`: an adventure pack with dice, say) may do
- * more than add dice: only its Dice So Nice hooks are called. Returns the ids loaded now.
+ * more than add dice: only its Dice So Nice hooks are called, or, when it adds those from a start
+ * hook, its start hooks first (runDice). Returns the ids loaded now.
  */
 export async function loadInstalledDice(
   list,
-  { api, fetchText: read = fetchText, isActive = activeNow, warn = (...a) => console.warn(...a), hooks = globalThis.Hooks, calendar },
+  {
+    api,
+    fetchText: read = fetchText,
+    isActive = activeNow,
+    warn = (...a) => console.warn(...a),
+    hooks = globalThis.Hooks,
+    calendar,
+    modules = globalThis.game?.modules,
+    esmodule,
+    route,
+  },
 ) {
   const done = [];
   for (const pick of Array.isArray(list) ? list : []) {
@@ -196,7 +238,11 @@ export async function loadInstalledDice(
         warn(`dicer: the dice of "${pick.title ?? id}" were not loaded (the module now does more than add dice)`);
         continue;
       }
-      await runDice(texts, api, id);
+      if (status === 'other') shimDsn(api);
+      if (!(await runDice(texts, api, id, { start: status === 'other', modules, paths: scripts, ...(esmodule && { esmodule }), ...(route && { route }) }))) {
+        warn(`dicer: "${pick.title ?? id}" adds no Dice So Nice hooks, even from its start hooks; no dice were loaded`);
+        continue;
+      }
       done.push(id);
       if (id === LUNAR_DICE) followEmberMoons({ hooks, dice3d: api, calendar });
     } catch (err) {
@@ -205,9 +251,6 @@ export async function loadInstalledDice(
   }
   return done;
 }
-
-// Foundry's start hooks: all have fired by the time Dicer loads add-ons (in its ready hook)
-const STARTED = new Set(['init', 'i18nInit', 'setup', 'ready']);
 
 /** Runs a plain (non-module) script the way Foundry loads a module's `scripts`; resolves once it ran. */
 export function addScript(url) {
@@ -382,8 +425,11 @@ const DSN_MATERIAL = { opaque: 'plastic', resin: 'glass', metal: 'metal', marble
  * A Dicer look as Dice So Nice's appearance (colorset colours, material, system settings) over
  * Dicer's own fields: add-on material and shader callbacks read `background`, `foreground`,
  * `outline`, `edge`, `material` and `systemSettings` from it. A Dice So Nice-shaped one is kept.
+ * `systemSettings` is what Dice So Nice hands a system: its registered settings for the die type
+ * (`system.getSettingsByDiceType`: their defaults under the user's values), under the look's own;
+ * without them an add-on reads none (irl-dice-packs' `animate`, `glow`, colours ...).
  */
-export function dsnAppearance(a) {
+export function dsnAppearance(a, system = null, type = 'global') {
   if (a && typeof a === 'object' && typeof a.background === 'string') return a;
   const look = a && typeof a === 'object' ? a : {};
   const body = look.body ?? {};
@@ -398,8 +444,18 @@ export function dsnAppearance(a) {
     material: DSN_MATERIAL[body.type] ?? 'plastic',
     texture: 'none',
     font: numbers.font ?? 'serif',
-    systemSettings: look.systemSettings ?? {},
+    systemSettings: { ...systemSettingsOf(system, type), ...look.systemSettings },
   };
+}
+
+/** A system's settings for a die type ({} for none, or when it cannot say). */
+function systemSettingsOf(system, type) {
+  try {
+    const own = system?.getSettingsByDiceType?.(typeof type === 'string' ? type : 'global') ?? system?.getDefaultSettings?.();
+    return own && typeof own === 'object' ? own : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -595,7 +651,7 @@ export function shimDsn(dice3d) {
       if (typeof pm === 'function' && !Object.hasOwn(system, 'processMaterial')) {
         system.processMaterial = function (type, mat, appearance, ...more) {
           const key = mat?.customProgramCacheKey;
-          const dsn = dsnAppearance(appearance);
+          const dsn = dsnAppearance(appearance, this, type);
           // what Dice So Nice hands the shader callbacks too (Dicer's own call has only the shader and material)
           if (mat?.userData) mat.userData.dsnCall = { type, appearance: dsn };
           const out = pm.call(this, type, mat, dsn, ...more);
@@ -625,7 +681,7 @@ export function shimDsn(dice3d) {
         system.beforeShaderCompile = function (shader, material, type, appearance, ...more) {
           const call = material?.userData?.dsnCall;
           if (typeof shader?.fragmentShader === 'string') shader.fragmentShader = baseColourFirst(shader.fragmentShader);
-          const out = bsc.call(this, shader, material, type ?? call?.type, appearance ?? call?.appearance ?? dsnAppearance(null), ...more);
+          const out = bsc.call(this, shader, material, type ?? call?.type, appearance ?? call?.appearance ?? dsnAppearance(null, this, type ?? call?.type), ...more);
           if (material?.mixer) animated.add(system.id ?? this?.id);
           return out;
         };
@@ -747,21 +803,25 @@ export async function loadDsnAddons(
       }
       done.push(id);
     }
+    if (done.length) {
+      shimDsn(dice3d);
+      await readSetRules(done, { route, esmodule });
+      if (done.includes(LUNAR_DICE)) followEmberMoons({ hooks, dice3d, calendar });
+    }
+    // Hooks stays wrapped while the caught listeners run: a listener may load more code (the SF2e
+    // Playtest Dice Wrapper imports an adventure pack at init), whose own start-hook listeners are
+    // caught in turn and run after it, and whose Dice So Nice listeners see Dice So Nice as active.
+    for (const entry of caught) {
+      current = entry.id;
+      try {
+        await entry.fn();
+      } catch (err) {
+        warn(`dicer: the ${entry.hook} hook of the Dice So Nice add-on "${entry.id ?? '?'}" failed`, err);
+      }
+    }
   } finally {
     hooks.on = on;
     hooks.once = once;
-  }
-  if (done.length) {
-    shimDsn(dice3d);
-    await readSetRules(done, { route, esmodule });
-    if (done.includes(LUNAR_DICE)) followEmberMoons({ hooks, dice3d, calendar });
-  }
-  for (const { id, hook, fn } of caught) {
-    try {
-      await fn();
-    } catch (err) {
-      warn(`dicer: the ${hook} hook of the Dice So Nice add-on "${id ?? '?'}" failed`, err);
-    }
   }
   // Fonts an add-on defined in its init hook (CONFIG.fontDefinitions, as Lordu's dice do) came after
   // Foundry loaded the page's fonts: load them now, so their dice draw in them.

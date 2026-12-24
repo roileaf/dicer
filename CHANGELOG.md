@@ -10,7 +10,7 @@
 - **Your theme comes along.** The first time you open the world, the theme you had picked, for all your dice or for one die type, becomes your dice look in Dice So Nice. If you already had a look there, it is kept as the profile **Before Dicer 2**, under **Profiles & Data** in Dice So Nice's settings. This works for Dicer's own themes, for themes from a module that is still on, and for themes you made in Dicer 1.
 - **Themes set for one character keep working** on their rolls, unless the character has a look in Dice So Nice.
 - **Not carried over:** single looks you made without saving them as a theme, themes per kind of roll, the GM's damage type map and default theme, trigger rules and roll stats. If a theme you had can't be found, Dicer tells you to pick another. Nothing saved by Dicer 1 is deleted.
-- **Your pet and its colour stay**, and so do the pet settings and the quality you chose. Drag the pet back to where you want it on the table. The raven, jumping spider, floating skull and drone are not in Dicer 2 yet; they show as a mimic.
+- **Your pet and its colour stay**, and so do the pet settings and the quality you chose. Drag the pet back to where you want it on the table.
 
 ### What comes along
 
@@ -18,7 +18,7 @@
 - **Eleven materials** in Dice So Nice's own list, from clear resin with its living insides to jelly, gemstone and bone, plus glowing edges, hollow numbers, number inks, fonts and d20 icons.
 - **31 special effects** in Dice So Nice's effect list, with the elemental trails, the bursts on a natural 20 and the impact sparks. Players who never saved their special effects get the default ones; everyone else can add them there.
 - **The celebrations of the themes**, with their sounds. Turn them off per material with **Material special effects**, and hide those of other players with Dice So Nice's **Show other players' special effects**. With Foundry's Photosensitivity Mode on, only the sound plays. They need Dice So Nice's Realistic Lighting.
-- **Fifteen pets**, on Dice So Nice's table. They can be dragged when the dice board is in its own window too.
+- **All the pets**, on Dice So Nice's table, the raven, jumping spider, floating skull and (in Starfinder 2e) drone among them. A GM can still hide pets for another player. They can be dragged when the dice board is in its own window too.
 - **Impact sounds** by material and table surface, and the studio lighting.
 
 - **Theme packs made for Dicer 1**, such as Things Got Dicey: their themes, fonts, blinking lights, sounds, trails, damage type sets, pet hats and browser tabs. Themes you or your GM made in Dicer 1 are in the theme browser too.
@@ -26,7 +26,7 @@
 ### What is no longer in Dicer
 
 - **Dice So Nice has its own version of these:** dice looks per die type and per actor, a dice editor, dice trays and the roll area, throwing dice by hand, results decided by physics, and special effects with formulas.
-- **These are gone for now:** the chat dice bar, roll stats, JB2A animations, crit scenes, slow motion, roll filters, making, changing and sharing your own Dicer themes, the pets' voice pitch, and pets that catch a die or get splatted by one.
+- **These are gone for now:** the chat dice bar, typing in the results of real dice and the dice mode switch, Dicer's own Daggerheart duality dice, dice in player colours, roll stats, JB2A animations, crit scenes, slow motion, roll filters, making, changing and sharing your own Dicer themes, the pets' voice pitch, and pets that catch a die or get splatted by one.
 
 ### For module authors
 
@@ -34,6 +34,172 @@
 - Dicer's theme API is the same as in Dicer 1: `dicer.ready`, `registerTheme` and the rest. `THEME-API.md` lists what a theme can no longer do, such as crystal d4s, images on faces and number size.
 - New: `api.setDamageThemes({ fire: 'my-module.fire' })`. Theme ids in `game.dice3d.addDamageTypeDefaults` still work.
 - An add-on that writes the `dicer.appearance` user flag or the `dicer.theme` setting still changes the player's dice. A look the player made in Dice So Nice is kept aside and comes back when the add-on clears it.
+
+## 1.5.28
+
+- **PF2e saves show their dice to everyone.** With PF2e Toolbelt's Target Helper, a save rolled from a card's save button showed its dice on the GM's screen only, even when the roll was public. Toolbelt rolls those saves on the GM's side and asks the dice module to show them everywhere; Dicer showed them on that one screen. Now a public save shows for every player, a private one shows to the GMs (other players get ghost dice if that setting is on), as with Dice So Nice. Thanks to DM Joester for the report.
+
+## 1.5.27
+
+- **The d4 shows its result.** A d4 is read from the face on the table, but each face had one number in its middle, so the result was hidden underneath. The classic d4 now carries three numbers per face, one at each corner, like a printed d4: the number at the top point is your roll, on every face you can see. The crystal d4 and the other dice are unchanged. Thanks to the player who pointed it out.
+- **For theme and rule authors: an Animater moment can choose its sound.** A rule's moment keeps `heard` (one of Animater's sounds, or silence) and `sound` (a file) and passes them on, where before every moment played Animater's close thunder. The trigger editor has a **Sound** choice on the moment row. Thanks to 0utrider ([#28](https://github.com/roileaf/dicer/pull/28)).
+
+## 1.5.26
+
+- **Roll stats: Latest 1 and Latest 20 look the part.** Each shows its die, red or green like the chart's bars, then the roll's name, which wraps instead of being cut. Rolls recorded before 1.5.25 are tidied too: "Melee Strike: Jaws Target: Ed (AC 21 23 ) Targe…" now reads **Melee Strike: Jaws**.
+
+## 1.5.25
+
+- **Roll stats name a roll by its heading.** In PF2e a roll's text holds its title, target, DC and result, so **Latest 1** and **Latest 20** stopped mid-target ("Ranged Strike: Tactical Seeker Rifle Target: La…"). New rolls keep just the title ("Ranged Strike: Tactical Seeker Rifle"); rolls without a heading keep their text as before. Rolls already recorded keep their old label.
+
+## 1.5.24
+
+- **Attack and damage results showed before the dice landed** with dnd5e chat card summaries, such as Bugbear's Mechanics' combined cards. A roll's result drawn inside the usage card now waits for the dice too, as with Dice So Nice. Thanks to the tester who compared both.
+
+## 1.5.23
+
+- **Dice above windows was ignored after a reload.** With **Dice above windows** saved as **All rolls**, the dice rolled under open sheets after a page load until the setting was changed again. Dicer now applies the saved choice as soon as the dice are ready. **My rolls** also lifts your own chat rolls again (rolls from a sheet or the chat box), not only rolls made through the Dice So Nice API. ([#27](https://github.com/roileaf/dicer/pull/27))
+- **For module authors: themes a module made stay that module's.** A theme now remembers the module it was made for (`forModule`) through duplicate, save, export and import, so a GM's copy of a module's dice look still shows on that module's tab. New `api.getTheme(id)` reads any theme by id, `api.listThemesFor(moduleId)` lists the world's and the user's copies, and the `dicer.moduleThemes` hook tells a module when one is saved, imported or deleted. See THEME-API.md. Thanks to 0utrider ([#25](https://github.com/roileaf/dicer/pull/25), [#26](https://github.com/roileaf/dicer/pull/26)).
+
+## 1.5.22
+
+- **Rolling no longer makes everyone's dice reload.** Every d20 roll saves its stats, and other players' screens took that as a change of dice look and rebuilt their dice shaders. Only a real change of dice look does that now.
+- **The bag's thumbnails free their graphics** once you stop browsing, so the dice on the table keep theirs.
+
+## 1.5.21
+
+- **Monk's TokenBar roll requests stayed blank.** After a player rolled a request, the card showed no result and no success marks, and the GM never saw the roll. TokenBar reads a Dice So Nice setting that did not exist without Dice So Nice; Dicer now answers it with its own **Immediately display chat messages**. Thanks to Geodragon9 ([#24](https://github.com/roileaf/dicer/issues/24)).
+
+## 1.5.20
+
+- **A dice mode switch in chat.** The typed-in dice button now steps through how your rolls are made: rolled for you (white dice), typed in from your real dice (red keyboard) or thrown by hand (orange hand). Thrown by hand sets Roll by hand to Always for all your rolls, so clicking a roll on a sheet puts its dice in your hand. Players who may not roll by hand get the first two. The GM shows it with the Dice mode switch in chat setting. Thanks to T4zzM4nn for the idea.
+- **The roll's bonus beside your dice.** When you throw by hand, the roll's flat bonus ("+2") floats next to the held dice until you pick them up. Thanks to T4zzM4nn.
+
+## 1.5.19
+
+- **Daggerheart duality dice.** A duality roll throws two dice you can tell apart at a glance: the Hope d12 is warm white pearl with deep gold numbers and a gold trail, the Fear d12 deep violet glass with a glittering nebula and a violet trail. A Hope result lands in gold sparkles, a Fear result in violet smoke, and a critical (matching dice) celebrates on both dice with a fanfare; a GM can switch each off in the trigger editor. Rolls from character sheets, chat buttons and `/dr` all get them.
+- **A Duality tile in the chat dice tray** (Daggerheart worlds): one click rolls Hope and Fear at once, with the tray's Adv / Dis. Roll with no dice picked still opens Daggerheart's roll dialog for traits and experiences, and that dialog now has a title.
+- **Dice So Nice roles work.** A system's dice roles (`addRole`) give their dice the role's colours, and its `options.sfx` result tags (with or without names) fire trigger rules as in Dice So Nice; a trigger's own "critical" result is no longer read as a critical success.
+
+## 1.5.18
+
+- **New damage landing sounds.** Slashing, piercing and bludgeoning no longer share one knock: a slash lands with a blade's swing and a gritty steel bite over a meaty thump, a pierce with a hard point and a wet thock, a blow with a deep, gritty punch. Every other damage type sounds new too: fire whooshes alight and crackles, cold is an icy gust, acid sizzles and gurgles, electricity is a thunder crack, sonic a shockwave, poison sizzling drips, force a heavy slam, vitality a run of bells, void a hollow drain, mental echoing whispers, spirit a whispering swirl, bleed a wet spurt and precision a sharp pinpoint tick. They all play at about the same loudness. The new sounds (Hack, Skewer, Punch, Blaze, Bolt, Tick) can be picked for trigger rules and themes; rules that use the older element sounds get the new versions, and the themes' Crackle, Zap and Thud celebrations are unchanged.
+- **The pet's slashing reaction** has a deeper, fuller swish.
+
+## 1.5.17
+
+- **A GM can hide pets for another player.** In the Your pet window, pick a player: Show pets and Show other players' pets now appear for them, and what you set wins over their own choice. Handy for a stream or display user with no settings menu. Thanks to camrun91.
+
+## 1.5.16
+
+- **Built-in themes lost their looks with Ember Lunar Dice installed.** Since 1.5.12, one of Ember's dice sets made a dice shader fail to compile, on some computers such as Apple Silicon Macs. Dicer then dropped to low graphics and, after a second failure, drew every die plain for the rest of the session: Edgelight showed as black dice with white numbers. Dicer now skips that set's shader change on its own dice, and every theme keeps its look. Thanks to Garry (Yenben).
+
+## 1.5.15
+
+- **Dice in player colours.** A new world setting, Dice in player colours (General), gives every player's dice their Foundry player colour as the main colour, whatever theme they use; the rest of the look stays. Dice whose roll or damage type names its own colours, such as fire damage or a system colorset, keep those. Thanks to roguedevjake.
+
+## 1.5.14
+
+- **Modules that wait for the dice no longer play too early.** A module that waits for a roll's dice with `game.dice3d.waitFor3DAnimationByMessageID` as soon as the chat message is created, such as a critical-hit screen, sometimes got its answer before Dicer had started the throw and played while the dice were still in the air. It now waits for the dice to land, as with Dice So Nice.
+
+## 1.5.13
+
+- **Inline rolls in chat throw their dice.** A chat message with an inline roll such as `[[5d20]]` now throws those dice, as Dice So Nice does. Before, only regular rolls did. Thanks to Outrider.
+
+## 1.5.12
+
+- **Fewer freezes on the first roll.** Dicer already prepared the dice in the background after the world loads, but not your own module dice set (such as one from IRL Dice Packs): its own shaders, face images and model were built at the moment of your first roll, freezing it for up to a second. They are now prepared in advance, for every player's set.
+- **Throw from the appearance editor or the theme browser no longer freezes.** The editor prepares your edited look on the table shortly after you stop editing, and the theme browser prepares the entry you have open. Throw waits up to a second and a half for its dice to be ready, rather than freezing while it builds them.
+- **Auto quality no longer changes level in the middle of a roll.** A raise now waits until no dice are showing, and the new level is prepared before it is switched in.
+- **The editor preview moves.** Living insides such as smoke in resin now animate in the appearance editor and the theme browser, and module dice sets play their own effects there, as on the table. With reduced motion on, the preview stays still.
+- **Theme browser thumbnails appear much faster.** The cards you can see fill in first, the rest follow, and thumbnails are kept between visits, so reopening the browser is instant. Editing a theme redraws only that theme. Updating Dicer or any module redraws them all once.
+- **Turning pets on no longer freezes the next roll.** That roll waits briefly for the pets to finish loading.
+
+## 1.5.11
+
+- **Fixed: Auto quality never ran its speed test in 1.5.10.** The test failed at once in Foundry, so every computer stayed on **Medium**, whatever its GPU, and a level Auto learned from rolls was forgotten on the next load. The test now runs, a level learned from rolls is kept even before the test has finished, and a failed test leaves a warning in the console.
+
+## 1.5.10
+
+- **Advantage and fortune in Throw by hand.** The **Throw by hand** window now has the same pair of buttons as the chat dice bar for your system: **Adv** / **Dis** in D&D 5e and similar systems, **Fortune** / **Misfortune** in PF2e and SF2e, **Edge** / **Bane** in Draw Steel. Advantage throws two d20s and keeps the higher. Hiding the pair in the chat dice bar hides it here too.
+- **Everyone starts with a different pet.** A player who has not picked a pet gets one chosen from their user, instead of everyone starting as a mimic. It stays the same on every screen and from one session to the next, and picking a pet in **My pet** replaces it.
+- **Pets are seen angled by default.** **Pet view** now starts on **Angled**, which shows their faces and bodies. A view you already picked is kept.
+- **Fixed: Throw on a theme imported from a module dice set showed no numbers.** A theme made with **Import as theme** from a set such as IRL Dice Packs threw plain dice from the **Throw** button, without the set's faces or models, though its rolls had them. Thanks to Camrun91.
+- **Fixed: d20s sometimes came to rest on an edge.** About one lone d20 throw in seven froze balanced on an edge or tilted, so the result was hard to read or looked like a different number. Only dice thrown by hand were nudged off an edge; now every throw is.
+- **Fixed: the typed-in dice window ran off the screen.** With many dice to type in, the lower dice and the Submit button were out of reach. The window now fits the screen and scrolls.
+- **Fixed: Auto quality put fast GPUs on Low.** On an Apple M1 Max, Dicer's quick speed test picked **Low**, yet rolls on **High** ran at a steady 60 fps. The test now waits until the page is idle rather than running while the world loads. It also lets the GPU warm up first and ignores a stray slow frame. It no longer trusts a GPU timer that reads far slower than the real time. Its result is kept per GPU, browser version and Dicer version, so updating either one tests again. It runs on the next three loads and keeps the middle result. Results from older versions are discarded, so everyone is tested once more.
+- **Auto quality now moves up as well as down.** Dicer already dropped a level when rolls stuttered. Now, with **Quality** on **Auto**, a few seconds of rolling with plenty of time to spare in each frame raises it one level. It remembers that for next time. If the higher level then stutters, Dicer drops back and remembers that instead. A level you choose yourself, and the GM's quality limit, are never raised past. Thanks to Camrun91.
+
+## 1.5.9
+
+- **Fixed: the SF2e playtest pack's dice now load.** The pack adds its dice only after loading a few more files, and Dicer looked for them too early, so ticking the pack as dice-only in Dicer's add-on list still loaded no dice. Dicer now waits for those files first. The pack's hologram effect works too. The animated glow on its dice does not show under Dicer yet. Thanks to silentbrad.
+
+## 1.5.8
+
+- **Tuck the dice tray away.** The tray has a new tuck button beside its pop-out button. A tucked tray slides out of sight and comes back in only while dice are rolling. A small tab at the bottom of the screen, under the tray, brings it back for good. This replaces the **Show the dice tray** setting (Always / Only while rolling): whatever you had chosen carries over. A popped-out tray has neither button. Thanks to Sherp.
+- **Light and trails per dice set.** In **Design your dice**, the section now called **Glow, light and trail** has a **Lights the table** checkbox and a **Trail** choice. Untick the box to keep one set from casting coloured light on the table. **Trail** can be **Automatic** (the inside and the roll's damage type decide, as before), **None**, or any element. The **Dice light** and **Elemental trails** settings still turn each one off for everything. Thanks to Sherp.
+- **Turn off the chat card icons.** A new setting, **Show icons on chat cards**, hides the small icons Dicer adds to a roll's chat card (thrown by hand, decided by the dice, rolled on physical dice). Some chat themes, such as Doraku UI, put them out of line. Thanks to Sherp.
+- **Theme browser and Design your dice come first** in Dicer's settings. Thanks to Sherp.
+- **Fixed: saving a theme in Design your dice lost its own trail.** A theme that came with its own trail, or with an add-on's material, lost it when edited and saved.
+- **Fixed: adventure packs that add their dice when they start now load.** Some modules, such as Paizo's SF2e playtest pack, add their dice from code that runs as Foundry starts. Ticked as dice-only in Dicer's add-on list, they loaded no dice. Dicer now runs that start-up code, then picks up the dice it adds. This no longer needs the SF2e Playtest Dice Wrapper.
+
+## 1.5.7
+
+- **Buttons for features that are off are hidden.** With dice pets or roll stats turned off for the world, the **My pet** and **Stats** buttons no longer show in the theme browser or in Configure Settings. A player on **No tray** no longer sees the **Dice tray** button; the GM keeps it, since it also sets up the table tray. Thanks to Ottyn.
+- **Fixed: a Dice So Nice add-on that loads another module now works.** The SF2e Playtest Dice Wrapper loads the inactive playtest adventure pack when it starts. Dicer started the pack too late for the pack's own start-up code to run, so its dice never appeared. Ticking only the wrapper in Dicer's add-on list now loads them.
+- **A "does more than add dice" pick that finds no dice now says so.** When such a module registers its dice from code that Dicer leaves off, Dicer used to load nothing without a word. It now writes a warning to the browser console.
+
+## 1.5.6
+
+- **Fixed: typed-in dice quietly rolled for players without Foundry's "Make Manual Rolls" permission.** Foundry only asks a user to type in a die if they have that permission, which by default only Trusted Players and up have. Everyone else got random results with no entry window, while Dicer's button said "now typing in results". Now a player without the permission who presses the button is told to ask the GM for it, and nothing switches. If the setting is turned on from the settings window or a Big Bad Module Manager lock, the player gets the same warning once. A GM with the typed-in dice button on is told, once a session, which players lack the permission. To fix it, tick **Make Manual Rolls** for Player in **Game Settings → Configure Permissions**.
+- **Fixed: typed-in dice were taken over when rolling by hand is required.** With **Require rolling by hand** on, turning on **Type in my dice results** (by button, setting or BBMM lock) switched the dice to typed-in and then straight back to hand rolling, so they still rolled in 3D. Typed-in dice now stay typed in, the same way dice on Pixels already did, and the typed-in dice button no longer hides while hand rolls are required. Dice set to manual in Foundry's Configure Dice without Dicer's setting are still taken over by required hand rolls.
+
+## 1.5.5
+
+- **A tray's picture can show whole.** The Picture surface always filled the tray, so a wide picture on a squarish tray lost its edges. A new **Picture fit** choice keeps that (**Fill**), shows the **Whole picture** with bands of the tray colour around it, or **Stretch**es it to the floor.
+- **A custom floor design now says what it is.** A design is a stencil: its light parts are painted in the design colour, so a photo put there comes out tinted and doesn't fill the tray. Its picture field now points you to the Picture surface for a picture in its own colours across the whole floor.
+
+## 1.5.4
+
+- **Fixed: many dice with the same landing sound no longer play it many times at once.** A roll of twelve damage dice with one landing sound started twelve copies of it together, which made it far too loud and could distort. Dice that land together now share one voice of that sound, at the loudest volume any of them asked for. Different sounds still play side by side, and pets' voices are unchanged. When too many sounds play at once, impact sounds now make room before a landing sound is cut. Thanks to 0utrider.
+
+## 1.5.3
+
+- **The GM can lock typed-in dice with Big Bad Module Manager.** A new setting, **Type in my dice results** (per browser, under **Typed-in dice**), is what switches your dice between typing in and rolling; the typed-in dice button now just flips it. With [Big Bad Module Manager](https://github.com/thejoester/bbmm) a GM can lock it for the players (BBMM's lock applies to every player): a hard lock switches their dice when they log in and keeps them that way, and the button shows the lock instead of switching. A soft lock only recommends. Turning it off puts back exactly what it switched, and never undoes dice you set to manual yourself in Foundry's Configure Dice. If you had already switched to typed-in with the button, you stay typed in.
+- **Fixed: Dicer's settings sections were mixed up.** The General settings (Enable 3D dice, Physics decides the result and the rest) showed up at the bottom, under the last section, with an empty General heading at the top. Each section now holds its own settings.
+
+## 1.5.2
+
+- **For module authors: a look can set its own trail.** `appearance.trail` gives a look the trail it flies with, instead of the one its inside or damage type picks: `"void"` for that element's trail, `"none"` for no trail, or `{ element: "void", colors: ["#8a4cc0", "#2a0a3d"] }` to recolour it (start and end colour, on every layer of the trail). It follows the look everywhere: damage dice, a picked theme, `perType`. The **Elemental trails** setting still applies, and natural 20 bursts and pet reactions follow the element as before. Very dark colours fade out on a dark map. There is no control for it in the dice editor yet. Thanks to 0utrider.
+- **Fixed: a registered theme mapped to a damage type now previews its landing.** **Preview** in the damage type map showed such a set with no effect and no sound. It now plays the theme's landing: its rules with no `die`, `result`, `outcome` or `context`.
+- **Fixed: a GM's custom damage type sound replaces a registered theme's landing sound**, as it does for a built-in damage theme. Before, both played. The theme's effect stays, and its other rules are untouched. Thanks to 0utrider.
+
+## 1.5.1
+
+- **Typed-in dice wear your dice theme.** The big dice in the window for typing in results now take their colours from your own dice look for each die type, the same one your 3D dice use: the body colours on the faces, the numbers in the theme's number colour (made readable, as on the 3D dice), and the theme's glow on the edges. The two colour settings from 1.5.0 are gone.
+- **The typed-in dice button no longer pushes the chat buttons onto a second row.** It now sits in the chat dice bar, beside the eraser, while the bar is shown, and right after the chat's message modes when it is not.
+
+## 1.5.0
+
+- **Typing in the results of real dice.** When your dice are set to be typed in (Foundry's manual entry), the window for entering them now draws each die as a big faceted die: a pyramid for a d4, a cube for a d6, an octahedron for a d8, a d10, a d12 and a d20, and a coin. The number goes on its front face, so new players can see which die to pick up. A die glows while you type in it and once it has a number. Rerolled and exploding dice get their own die too. Each player can turn this off with **Big dice when typing in results**.
+- **Your own colours for typed-in dice.** **Typed-in dice glow colour** sets the dice's outline and glow, and **Typed-in dice number colour** sets the numbers you type, each with a colour picker.
+- **A chat button to switch between typing in and rolling.** The GM can turn on **Typed-in dice button in chat** (off by default). A keyboard button then appears beside the chat's message modes. Press it to type in the results of your real dice, and press it again to go back to rolling, with each die's earlier setting restored (dice on Pixels or other electronic dice keep their own). It is per browser, so at a shared laptop one player can type in their rolls while the next lets them roll. It is hidden while the GM requires rolling by hand.
+- The four new settings are under **Typed-in dice** in Dicer's settings.
+
+## 1.4.17
+
+- **Fixed: pet accessories sat at the wrong height when Pet size was not 1.** With a larger **Pet size** a hat floated above the pet (at size 2 it could leave the screen on a tall pet), and with a smaller one it sank into the head. It now sits in the same place at every size. Thanks to 0utrider.
+
+## 1.4.16
+
+- **For module authors: the dice pets can wear things.** `api.registerPetAccessory(moduleId, { id, model, ... })` puts a module's `.glb` model on the pets' heads (a hat, say). It follows the pet's head as it moves. `scale`, `offset` and `tilt` tune the fit, `bone` hangs it on another bone of the pet's model, `kinds` sets any of these per pet kind, and `when(kind)` can take it off (outside December, for one). `unregisterPetAccessory(id)` removes it. See `THEME-API.md`. Thanks to 0utrider.
+- **Pet accessories** is a new switch for each player in the pet window, on by default. Off, your screen shows the pets with nothing on. With no module registering an accessory nothing changes.
+- **For module authors: a GM's test roll can stay out of Roll stats.** Create the message with `flags: { dicer: { noStats: true } }` and its d20s are not counted. It works only on a message a GM wrote, so a player cannot hide a roll. The dice and effects play as usual. Thanks to 0utrider.
+
+## 1.4.15
+
+- **Four new dice pets.** A raven (blue-black, with a long beak: it flaps up into the air on a natural 20 and hides its head under a wing on a natural 1), a fuzzy jumping spider (one huge leap; it flops over), a floating skull (its flame and glowing eyes take your colour: it chatters its jaw, or sags) and a drone (a white hovering pod with a screen for a face: it spins, or powers down). Each has its own model, voice and reactions, like the other pets. Pick one in **Your pet**.
+- **The drone is offered only in Starfinder 2e worlds.** In other game systems it is not in the list.
 
 ## 1.4.14
 

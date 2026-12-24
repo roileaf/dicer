@@ -15,10 +15,10 @@
       <button type="button" class="bright" data-action="create"><i class="fa-solid fa-palette"></i> {{localize "DICER.Themes.Create"}}</button>
       <button type="button" data-action="importThemes"><i class="fa-solid fa-file-import"></i> {{localize "DICER.Themes.Import"}}</button>
       <button type="button" data-action="exportMine"><i class="fa-solid fa-file-export"></i> {{localize "DICER.Themes.ExportMine"}}</button>
-      <button type="button" data-action="openPet" data-tooltip="DICER.PetWindow.ButtonHint"><i class="fa-solid fa-dragon"></i> {{localize "DICER.PetWindow.Button"}}</button>
+      {{#unless off.pets}}<button type="button" data-action="openPet" data-tooltip="DICER.PetWindow.ButtonHint"><i class="fa-solid fa-dragon"></i> {{localize "DICER.PetWindow.Button"}}</button>{{/unless}}
       {{#if isGM}}<button type="button" data-action="openInstalledDice" data-tooltip="DICER.Themes.InstalledDiceHint"><i class="fa-solid fa-box-open"></i> {{localize "DICER.Themes.InstalledDice"}}</button>{{/if}}
-      <button type="button" data-action="openStats" data-tooltip="DICER.Stats.ButtonHint"><i class="fa-solid fa-chart-column"></i> {{localize "DICER.Stats.Button"}}</button>
-      <button type="button" data-action="openTray" data-tooltip="DICER.Themes.TrayHint"><i class="fa-solid fa-chess-board"></i> {{localize "DICER.Themes.Tray"}}</button>
+      {{#unless off.stats}}<button type="button" data-action="openStats" data-tooltip="DICER.Stats.ButtonHint"><i class="fa-solid fa-chart-column"></i> {{localize "DICER.Stats.Button"}}</button>{{/unless}}
+      {{#unless off.tray}}<button type="button" data-action="openTray" data-tooltip="DICER.Themes.TrayHint"><i class="fa-solid fa-chess-board"></i> {{localize "DICER.Themes.Tray"}}</button>{{/unless}}
       <button type="button" class="dicer-icon" data-action="openSettings" data-tooltip="DICER.Themes.SettingsHint" aria-label="{{localize "DICER.Themes.SettingsHint"}}"><i class="fa-solid fa-gear"></i></button>
     </div>
     <input type="file" class="dicer-theme-file" accept=".json,application/json" hidden>

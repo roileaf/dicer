@@ -1,5 +1,5 @@
 import { PET_KINDS, readPet } from '../../pet/pet-for.js';
-import { buildPetForm, controlValue, petPlayers, savePet } from '../../ui/pet-window.js';
+import { buildPetForm, controlValue, petPlayers, savePet, shows } from '../../ui/pet-window.js';
 
 const MODULE = 'dicer';
 const HEX6 = /^#[0-9a-f]{6}$/;
@@ -21,9 +21,9 @@ export function petForm(
     settings = globalThis.game?.settings,
   } = {},
 ) {
-  const form = buildPetForm(readPet(user), {
+  const form = buildPetForm({ ...readPet(user), ...shows(user) }, {
     allowed: read(settings, 'petsAllowed') !== false,
-    hidden: read(settings, 'showPets') === false,
+    hidden: read(settings, 'showPets') === false || shows(self).showPets === false,
     players: petPlayers(self, users),
     target: user?.id,
   });
@@ -33,7 +33,14 @@ export function petForm(
 
 export function wirePetForm(
   form,
-  { getTarget, setTarget, rerender, save = savePet, settings = globalThis.game?.settings },
+  {
+    getTarget,
+    setTarget,
+    rerender,
+    save = savePet,
+    self = globalThis.game?.user,
+    settings = globalThis.game?.settings,
+  },
 ) {
   const mirror = (el) => {
     if (el?.type === 'range') el.nextElementSibling.textContent = el.value;
@@ -52,6 +59,12 @@ export function wirePetForm(
 
   async function onSetting(key, el) {
     const cfg = settings.settings.get(`${MODULE}.${key}`);
+    const target = getTarget();
+    // a GM sets it for another player: on that player's pet, not in the GM's own settings
+    if (self && target && target.id !== self.id) {
+      if (!(await save({ [key]: controlValue(el, cfg) }, target))) rerender();
+      return;
+    }
     try {
       await settings.set(MODULE, key, controlValue(el, cfg));
     } catch (err) {

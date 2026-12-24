@@ -41,8 +41,9 @@ elemental trails, celebrations for the big moments, and a little pet that watche
 
 ### Pets
 
-- **Fifteen dice pets**: a mimic, slime, dragonling, owl, frog, ghost, mushroom, floating eye, pebble
-  golem, cat, fox, paper lantern, imp, clockwork robot and jester doll, each a textured 3D model.
+- **Eighteen dice pets**: a mimic, slime, dragonling, owl, frog, ghost, mushroom, floating eye, pebble
+  golem, cat, fox, paper lantern, imp, clockwork robot, jester doll, raven, jumping spider and floating
+  skull (and a drone in Starfinder 2e worlds), each a textured 3D model.
 - Your rolls leave from your pet. It cheers natural 20s, sulks at 1s, reacts to elemental dice that
   land near it, and can be petted and dragged around the table.
 - Tint it with your colour or keep its natural colours, and see it from above, angled or facing you.
@@ -69,8 +70,7 @@ After an update, reload Foundry with **Ctrl+F5** so the browser drops its old co
 - **Theme packs for Dicer 1**, such as Things Got Dicey, work in Dicer 2.
 - **Not carried over:** single looks you made without saving them as a theme, themes per kind of roll,
   the GM's damage type map and default theme, and trigger rules.
-- **Your pet and its colour stay.** Drag it back to where you want it on the table. The raven, jumping
-  spider, floating skull and drone are not in Dicer 2 yet; they show as a mimic.
+- **Your pet and its colour stay.** Drag it back to where you want it on the table.
 - Some of Dicer 1 is not in Dicer 2. The [changelog](CHANGELOG.md) lists it, with what Dice So Nice
   offers instead.
 

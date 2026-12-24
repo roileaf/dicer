@@ -33,7 +33,7 @@ import { mergePatches } from './merge.js';
 import { bodyImagePatch } from './body-image.js';
 
 export { mergePatches };
-// Living insides: per-die motion state, stepped from DiceBox.#frame (insides/live.js).
+// Living insides: per-die motion state, stepped from DiceBox._frame (insides/live.js).
 export { insideMotion } from './insides/live.js';
 // Body images: the texture cache DiceBox and the thumbnailer load through (body-image.js).
 export { bodyImages } from './body-image.js';

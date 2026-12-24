@@ -8,6 +8,7 @@
  * lose the nebula the user built.
  */
 import { normalizeAppearance, EDGE_STEPS, STRIP_STYLES } from '../look/appearance.js';
+import { ELEMENTS } from '../effects/elements.js';
 import { DIE_TYPES } from '../themes/themes.js';
 import { PRESET_COLORS } from '../look/body-colors.js';
 import { upsertTheme, userThemeId, worldThemeId, mergeEdited } from './theme-form.js';
@@ -113,8 +114,15 @@ export function formFromAppearance(raw) {
     facesTint: a.facesTint === true,
     // the body image: always in the form (src '' is none), so its controls keep their values
     bodyImage: { ...BODY_IMAGE_FORM, ...a.bodyImage },
+    // the look's light on the table and its own trail ('auto': its inside and damage type decide)
+    fx: { light: a.light !== false, trail: a.trail?.element ?? 'auto', trailColors: a.trail?.colors ? [...a.trail.colors] : null },
+    // an add-on's material hook: no control, carried through so a save keeps it
+    material: a.material ?? null,
   };
 }
+
+/** Trail picks in the editor: the look's inside and damage type decide, none, or one element. */
+export const TRAIL_CHOICES = ['auto', 'none', ...ELEMENTS];
 
 /** The body image fields of a form without one (normalizeAppearance's defaults). */
 const BODY_IMAGE_FORM = Object.freeze({ src: '', mode: 'wrap', scale: 1, rotation: 0, blend: 1, tint: false });
@@ -142,6 +150,7 @@ export function appearanceFromForm(form) {
   const num = isObj(f.numbers) ? f.numbers : {};
   const e = isObj(f.edges) ? f.edges : {};
   const g = isObj(f.glow) ? f.glow : {};
+  const fx = isObj(f.fx) ? f.fx : {};
   return normalizeAppearance({
     body: { type: b.type, color: b.color, color2: b.color2, finish: b.finish, roughness: n(b.roughness), preset: b.preset, streaks: b.streaks },
     interior: { type: i.type, colors: [i.color1, i.color2], density: n(i.density), shape: i.shape, inclusion: i.inclusion, bubble: i.bubble, sand: i.sand,
@@ -172,6 +181,9 @@ export function appearanceFromForm(form) {
     bodyImage: isObj(f.bodyImage)
       ? { ...f.bodyImage, scale: n(f.bodyImage.scale), rotation: n(f.bodyImage.rotation), blend: n(f.bodyImage.blend), tint: f.bodyImage.tint === true }
       : undefined,
+    material: f.material ?? undefined,
+    light: fx.light !== false,
+    trail: fx.trail && fx.trail !== 'auto' ? { element: fx.trail, colors: fx.trailColors ?? undefined } : undefined,
   });
 }
 
@@ -259,6 +271,8 @@ export function setField(form, path, value) {
   } else if (path === 'body.finish' && (value === 'patina' || value === 'worn') && out.body?.finish !== value) {
     out.body = { ...(isObj(out.body) ? out.body : {}), ...PRESET_COLORS[value] };
   }
+  // a theme's trail colours belong to its element: another pick drops them
+  if (path === 'fx.trail' && out.fx?.trail !== value) out.fx = { ...(isObj(out.fx) ? out.fx : {}), trailColors: null };
   const parts = String(path).split('.');
   const NUMERIC = ['roughness', 'density', 'depth', 'radius', 'intensity', 'stripStrength', 'size', 'weight', 'offsetY', 'outlineWidth', 'minContrast', 'inkGlow', 'extraDensity', 'scale', 'rotation', 'blend'];
   let o = out;

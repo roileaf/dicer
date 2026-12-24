@@ -49,7 +49,8 @@ describe('v2 pet window: v1`s Your pet window on DsN', () => {
     const { settings } = settingsStore();
     const form = petForm(user('me', { kind: 'owl' }), { self: user('me'), users: [], settings });
     const buttons = [...form.querySelectorAll('.dicer-pet-kinds button[data-kind]')];
-    expect(buttons.map((b) => b.dataset.kind)).toEqual([...PET_KINDS]);
+    // the drone is Starfinder 2e's
+    expect(buttons.map((b) => b.dataset.kind)).toEqual(PET_KINDS.filter((k) => k !== 'drone'));
     expect(form.querySelector('select[name=kind]')).toBeNull();
     expect(
       buttons.filter((b) => b.classList.contains('active')).map((b) => b.dataset.kind),
@@ -187,7 +188,7 @@ describe('v2 pet window: v1`s Your pet window on DsN', () => {
     expect(me.setFlag).not.toHaveBeenCalled();
   });
 
-  it('lets a GM pick a player and set their pet, without that player`s own settings', async () => {
+  it('lets a GM pick a player and set their pet, with only whether they see pets of that player`s settings', async () => {
     const { settings } = settingsStore();
     const gm = user('gm', { kind: 'cat' }, { isGM: true, name: 'GM' });
     const ann = user('ann', { kind: 'frog' }, { name: 'Ann' });
@@ -210,7 +211,8 @@ describe('v2 pet window: v1`s Your pet window on DsN', () => {
     expect(target).toBe(ann);
     expect(rerender).toHaveBeenCalledTimes(1);
     const theirs = petForm(ann, { self: gm, users, settings });
-    expect(theirs.querySelectorAll('[data-setting]').length).toBe(0);
+    const rows = [...theirs.querySelectorAll('[data-setting]')].map((r) => r.dataset.setting);
+    expect(rows).toEqual(['showPets', 'showOthersPets']);
     expect(theirs.querySelector('[data-kind=frog]').classList.contains('active')).toBe(true);
     document.body.replaceChildren(theirs);
     wirePetForm(theirs, { getTarget: () => target, setTarget: vi.fn(), rerender, settings });
@@ -218,6 +220,20 @@ describe('v2 pet window: v1`s Your pet window on DsN', () => {
     await settle();
     expect(ann.flags.pet.kind).toBe('imp');
     expect(gm.setFlag).not.toHaveBeenCalled();
+    vi.stubGlobal('game', { ...globalThis.game, user: gm });
+    const options = { getTarget: () => ann, setTarget: vi.fn(), rerender, self: gm, settings };
+    const again = petForm(ann, { self: gm, users, settings });
+    document.body.replaceChildren(again);
+    wirePetForm(again, options);
+    const box = again.querySelector('[data-setting=showOthersPets] input');
+    expect(box.checked).toBe(true);
+    box.checked = false;
+    fire(box, 'change');
+    await settle();
+    expect(ann.flags.pet).toEqual({ kind: 'imp', showOthersPets: false });
+    expect(settings.set).not.toHaveBeenCalled(); // the GM's own setting stays
+    const after = petForm(ann, { self: gm, users, settings });
+    expect(after.querySelector('[data-setting=showOthersPets] input').checked).toBe(false);
     expect(
       petForm(ann, { self: ann, users, settings }).querySelector('[data-pet-player]'),
     ).toBeNull();

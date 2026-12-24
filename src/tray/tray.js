@@ -2,7 +2,8 @@
  * The dice tray on this screen (tray-model.js has the rules): an element just under the dice
  * canvas, drawn from the tray look, that every roll this screen shows lands in. Its rim drags it,
  * its corner grip resizes it (the place is saved to the client `trayRect`); with trayShow 'rolls'
- * it slides in while dice are on screen and out once they clear.
+ * it slides in while dice are on screen and out once they clear. Its tuck button sets trayShow to
+ * 'rolls'; while tucked away, a tab at the bottom of the screen under it sets 'always' again.
  */
 import {
   trayLookFor,
@@ -40,6 +41,7 @@ export function createTray({
   doc = globalThis.document,
 }) {
   let el = null;
+  let tab = null; // the pull tab of a tucked-away tray (a sibling: it shows while the tray is hidden)
   let look = null;
   let px = null;
   let poll = null;
@@ -56,14 +58,34 @@ export function createTray({
 
   function place() {
     if (!el) return;
-    px = trayPixels(getSetting('trayRect'), measure());
+    const stage = measure();
+    px = trayPixels(getSetting('trayRect'), stage);
     Object.assign(el.style, {
       left: `${px.left}px`,
       top: `${px.top}px`,
       width: `${px.width}px`,
       height: `${px.height}px`,
     });
+    tab.style.left = `${px.left + px.width / 2}px`;
+    tab.style.top = `${stage.top + stage.height}px`;
   }
+
+  const tip = (key, fallback) => globalThis.game?.i18n?.localize?.(key) ?? fallback;
+
+  /** A round rim button (pop out, tuck) that never starts a drag. */
+  function rimButton(cls, label, icon, onClick) {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.dataset.tooltip = label;
+    b.setAttribute('aria-label', label);
+    b.innerHTML = `<i class="fa-solid ${icon}"></i>`;
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  const saveShow = (v) => Promise.resolve(setSetting('trayShow', v)).catch(() => {});
 
   /** Drags the tray (`mode` 'move') or its corner ('size') with the pointer; the place is saved on release. */
   function drag(event, mode) {
@@ -127,30 +149,46 @@ export function createTray({
     grip.className = 'dicer-tt-grip';
     grip.addEventListener('pointerdown', (e) => drag(e, 'size'));
     // the tray in a window of its own (another screen), one click away from the table
-    const pop = doc.createElement('button');
-    pop.type = 'button';
-    pop.className = 'dicer-tt-popout';
-    const tip = globalThis.game?.i18n?.localize?.('DICER.DiceTray.PopOut') ?? 'Pop out';
-    pop.dataset.tooltip = tip;
-    pop.setAttribute('aria-label', tip);
-    pop.innerHTML = '<i class="fa-solid fa-up-right-from-square"></i>';
-    pop.addEventListener('pointerdown', (e) => e.stopPropagation());
-    pop.addEventListener('click', () => globalThis.Hooks?.callAll('dicerTrayPopOut'));
-    el.append(grip, pop);
+    const pop = rimButton('dicer-tt-popout', tip('DICER.DiceTray.PopOut', 'Pop out'), 'fa-up-right-from-square', () =>
+      globalThis.Hooks?.callAll('dicerTrayPopOut'),
+    );
+    const tuck = rimButton('dicer-tt-tuck', tip('DICER.DiceTray.Tuck', 'Tuck away'), 'fa-angles-down', () => saveShow('rolls'));
+    el.append(grip, pop, tuck);
+    tab = doc.createElement('button');
+    tab.type = 'button';
+    tab.className = 'dicer-tt-tab';
+    tab.hidden = true;
+    tab.dataset.tooltip = tip('DICER.DiceTray.Untuck', 'Show the dice tray');
+    tab.setAttribute('aria-label', tab.dataset.tooltip);
+    tab.innerHTML = '<i class="fa-solid fa-angles-up"></i>';
+    tab.addEventListener('click', () => saveShow('always'));
     // just under the dice canvas: after the board, as the canvas's layer is
     const board = doc.getElementById('board');
-    if (board) board.after(el);
-    else doc.body.append(el);
+    if (board) board.after(el, tab);
+    else doc.body.append(el, tab);
   }
+
+  /** The pull tab shows while a tucked-away tray is out of sight. */
+  const paintTab = () => {
+    if (tab) tab.hidden = !(showMode() === 'rolls' && el?.classList.contains('is-hidden'));
+  };
 
   /**
    * Slides the tray out (true) or back in, and says so: a TRAY_EVENT on the document (the pets on
    * its rim leave with it, pets.js). Nothing when it already is.
    */
   function setHidden(on) {
+    paintTab();
     if (!el || el.classList.contains('is-hidden') === on) return;
     el.classList.toggle('is-hidden', on);
+    paintTab();
     doc.dispatchEvent?.(new Event(TRAY_EVENT));
+  }
+
+  function remove() {
+    el?.remove();
+    tab?.remove();
+    el = tab = px = null;
   }
 
   function hideWhenClear() {
@@ -167,12 +205,7 @@ export function createTray({
     /** Re-reads the settings: draws, restyles, moves or removes the tray. */
     refresh() {
       look = lookNow();
-      if (!look) {
-        el?.remove();
-        el = null;
-        px = null;
-        return;
-      }
+      if (!look) return remove();
       if (!el) build();
       el.dataset.surface = look.surface;
       el.dataset.rim = look.rim.style;
@@ -206,6 +239,7 @@ export function createTray({
     raise(on) {
       raised = !!on;
       el?.classList.toggle('dicer-above', raised);
+      tab?.classList.toggle('dicer-above', raised);
     },
     /** The px strip along the tray's top rim the pets sit on, or null (no tray, or one slid away). */
     perch() {
@@ -219,8 +253,7 @@ export function createTray({
     },
     dispose() {
       clearInterval(poll);
-      el?.remove();
-      el = null;
+      remove();
     },
   };
 }

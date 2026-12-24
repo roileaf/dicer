@@ -48,9 +48,9 @@ describe('DAMAGE_THEMES', () => {
     expect(DAMAGE_THEMES.cold.landing.sound.builtin).toBe('frost');
     expect(DAMAGE_THEMES.fire.landing).toMatchObject({
       effect: { id: 'embers' },
-      sound: { builtin: 'crackle' },
+      sound: { builtin: 'blaze' },
     });
-    expect(DAMAGE_THEMES.electricity.landing.sound.builtin).toBe('zap');
+    expect(DAMAGE_THEMES.electricity.landing.sound.builtin).toBe('bolt');
     expect(DAMAGE_THEMES.void.soundMaterial).toBe('stone');
     expect(DAMAGE_THEMES.physical.soundMaterial).toBe('metal');
     expect(DAMAGE_THEMES.sonic.soundMaterial).toBe('plastic');
@@ -82,6 +82,12 @@ describe('default mapping', () => {
   });
   test('each type resolves to its theme', () => {
     expect(idOf('slashing')).toBe('physical');
+    expect(resolveDamageTheme('slashing', ctx()).landing).toEqual({ effect: null, sound: { builtin: 'hack' } });
+    expect(resolveDamageTheme('piercing', ctx()).landing).toEqual({ effect: null, sound: { builtin: 'skewer' } });
+    expect(resolveDamageTheme('bludgeoning', ctx()).landing).toEqual({ effect: null, sound: { builtin: 'punch' } });
+    expect(resolveDamageTheme('slashing', ctx())).toBe(resolveDamageTheme('slashing', ctx()));
+    expect(resolveDamageTheme('slashing', ctx()).appearance).toBe(DAMAGE_THEMES.physical.appearance);
+    expect(resolveDamageTheme('force', ctx({ worldMap: { force: 'physical' } })).landing).toBe(DAMAGE_THEMES.physical.landing);
     expect(idOf('thunder')).toBe('sonic');
     expect(idOf('necrotic')).toBe('void');
     expect(idOf('fire')).toBe('fire');
@@ -220,7 +226,7 @@ describe('PF2e damage roll through the resolvers', () => {
     expect(dice[0].fx.map((f) => f.ruleId)).toEqual(['damage:fire']);
     expect(dice[0].fx[0]).toMatchObject({
       effect: { id: 'embers' },
-      sound: { builtin: 'crackle' },
+      sound: { builtin: 'blaze' },
       macro: null,
       slowMotion: false,
     });

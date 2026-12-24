@@ -100,6 +100,38 @@ test('start-hook listeners registered while loading are caught, then run in orde
   expect(calls.at(-1)).toEqual(['dsnReady', 'api']);
 });
 
+test("a loader add-on's init listener imports another module: that module's start-hook and Dice So Nice listeners run too", async () => {
+  // the SF2e Playtest Dice Wrapper: at init it imports the inactive adventure pack's index.js, whose
+  // dice are registered from its own ready listener, and only while Dice So Nice reads as active
+  const { hooks, events } = fakeHooks();
+  const { on, once } = hooks;
+  const calls = [];
+  const modules = mods({ id: 'wrapper', esmodules: new Set(['modules/wrapper/index.js']) }, { id: 'dice-so-nice' });
+  const pack = () => {
+    hooks.once('init', () => calls.push('pack-init'));
+    hooks.once('ready', () => {
+      calls.push('pack-ready');
+      hooks.once('diceSoNiceReady', (api) => {
+        if (modules.get('dice-so-nice')?.active) calls.push(['pack-dice', api]);
+      });
+    });
+  };
+  const loaders = files({
+    '/modules/wrapper/index.js': () =>
+      hooks.once('init', async () => {
+        await Promise.resolve();
+        pack();
+      }),
+  });
+  expect(await loadDsnAddons(['wrapper'], { hooks, modules, route, ...loaders })).toEqual(['wrapper']);
+  expect(calls).toEqual(['pack-init', 'pack-ready']);
+  expect(hooks.on).toBe(on);
+  expect(hooks.once).toBe(once);
+  expect(events.ready).toBeUndefined();
+  hooks.callAll('diceSoNiceReady', 'api');
+  expect(calls.at(-1)).toEqual(['pack-dice', 'api']);
+});
+
 test('active modules, unknown ids, Dicer, Dice So Nice and repeats are skipped', async () => {
   const { hooks } = fakeHooks();
   const loaders = files({ '/modules/soup/a.js': () => {}, '/modules/live/a.js': () => {} });

@@ -58,14 +58,6 @@
           "none": "No tray"
         }
       },
-      "trayShow": {
-        "Name": "Show the dice tray",
-        "Hint": "Always on the table, or only while dice are rolling (it slides in and out).",
-        "Choices": {
-          "always": "Always",
-          "rolls": "Only while rolling"
-        }
-      },
       "petTray": {
         "Name": "Pets and the dice tray",
         "Hint": "Where your dice pets go when there is a dice tray. On the rim, they sit on its top edge, out of the dice’s way: they still react to every roll, and a die hitting the wall beside them makes them wobble.",
@@ -115,6 +107,10 @@
         "Name": "Lock player looks",
         "Hint": "Players' dice always use the world default theme, whatever they have chosen. Needs a world default theme. GMs are not affected, and a roll or damage type that names its own colorset or theme still does."
       },
+      "playerColorDice": {
+        "Name": "Dice in player colours",
+        "Hint": "Every player's dice take their Foundry player colour as their main colour, whatever theme they use; the rest of the look is kept. A roll or damage type that names its own colorset or theme keeps its colour."
+      },
       "quality": {
         "Name": "Graphics quality",
         "Hint": "Auto measures your GPU once and picks a tier. Lower tiers are faster; the world cap still applies. If rolls stutter, Dicer lowers the tier for this session; choosing a quality here tries again at your choice.",
@@ -162,6 +158,10 @@
       "showOthersPets": {
         "Name": "Show other players' pets",
         "Hint": "Off: only your own pet comes to your rolls. Other players' pets stay off your screen, and any already resting leave."
+      },
+      "petAccessories": {
+        "Name": "Pet accessories",
+        "Hint": "Show the things add-on modules put on pets, a seasonal hat for example."
       },
       "petSounds": {
         "Name": "Pet sounds",
@@ -219,10 +219,6 @@
         "Name": "Pets cheer for others",
         "Hint": "Your pets cheer when other players roll well."
       },
-      "petAccessories": {
-        "Name": "Pet accessories",
-        "Hint": "Show the things add-on modules put on pets, a seasonal hat for example."
-      },
       "handRollTypes": {
         "Name": "Dice rolled by hand",
         "Hint": "The dice types Dicer sets to its method for you (console only). None chosen: all, unless you set dice to Dicer in Foundry's Dice settings yourself."
@@ -269,9 +265,25 @@
         "Name": "Chat dice bar",
         "Hint": "A row of dice under the chat box for building a roll (not the dice tray your dice land in): click a die to add it, right-click to remove it, hold for more, then Roll. Where you may roll by hand, drag dice onto the table to throw them. Hidden while another module's dice tray is on (Dice Tray, PF2e HUD)."
       },
+      "manualButton": {
+        "Name": "Dice mode switch in chat",
+        "Hint": "A button in the chat dice bar (or beside the chat's message modes when the dice bar is hidden) that each player (or each browser, at a shared screen) clicks to step through how their rolls are made: rolled for you (white dice), typed in from their real dice (red keyboard) or thrown by hand (orange hand, for players allowed to roll by hand). Typed-in dice stay typed in even when rolling by hand is required."
+      },
+      "manualEntry": {
+        "Name": "Type in my dice results",
+        "Hint": "This browser asks you to type in the results of your real dice instead of rolling them (the typed-in dice button switches the same thing). Dice on electronic dice such as Pixels stay on them. A GM can lock it for players with Big Bad Module Manager. Needs Foundry's \"Make Manual Rolls\" permission, which only Trusted Players and up have unless the GM changes it."
+      },
+      "manualDiceForm": {
+        "Name": "Big dice when typing in results",
+        "Hint": "In Foundry's window for typing in dice results, each die is drawn as a big faceted die in your dice theme's colours, with its number on the front face, so new players see which die to roll."
+      },
       "immediatelyDisplayChatMessages": {
         "Name": "Show chat messages immediately",
         "Hint": "Roll messages appear in the chat at once instead of waiting for the dice to land. The dice still animate."
+      },
+      "chatMarks": {
+        "Name": "Show icons on chat cards",
+        "Hint": "The small icons Dicer adds to a roll's chat card header (thrown by hand, decided by the dice, rolled on physical dice). Turn off if they crowd your chat theme. Turning them back on shows them on new and re-drawn cards."
       },
       "qualityCap": {
         "Name": "Maximum graphics quality",
@@ -589,6 +601,15 @@
         "medium": "Medium",
         "strong": "Strong",
         "full": "Full"
+      },
+      "MomentHeard": "Sound",
+      "MomentHeardHint": "What the moment sounds like. Animater gives some moments a sound of their own (a pulse is close thunder); pick None to keep it silent.",
+      "MomentHeards": {
+        "default": "Animater’s own",
+        "none": "None",
+        "thunder": "Thunder, close",
+        "distant": "Thunder, far off",
+        "crumble": "Stone giving way"
       }
     },
     "AreaEditor": {
@@ -821,7 +842,7 @@
         "inside": "Inside",
         "numbers": "Numbers",
         "edges": "Edges",
-        "glow": "Number glow",
+        "glow": "Glow, light and trail",
         "perType": "Per die type",
         "extras": "Sound and celebrations",
         "damage": "Damage dice"
@@ -852,6 +873,10 @@
         "Imp": "Imp",
         "Robot": "Clockwork robot",
         "Jester": "Jester doll",
+        "Raven": "Raven",
+        "Spider": "Jumping spider",
+        "Skull": "Floating skull",
+        "Drone": "Drone",
         "Color": "Colour",
         "Natural": "Natural colours",
         "NaturalHint": "Each pet in its own colours (a brown owl, a green frog...) instead of the colour you pick. Picking a colour turns this off.",
@@ -1077,7 +1102,32 @@
         "Color": "Colour",
         "Intensity": "Intensity",
         "Off": "Off",
-        "Hint": "A soft halo of light around the numbers (Glow ink makes the ink itself shine)."
+        "Hint": "A soft halo of light around the numbers (Glow ink makes the ink itself shine).",
+        "Light": "Lights the table",
+        "LightHint": "Clear and glowing dice cast coloured light on the table while the Dice light setting is on. Untick to keep this set's dice from lighting it.",
+        "NoLight": "no table light"
+      },
+      "Trail": {
+        "Label": "Trail",
+        "Hint": "The trail these dice leave as they fly, while the Elemental trails setting is on. Automatic follows the inside and the roll's damage type; None never trails.",
+        "auto": "Automatic",
+        "none": "None",
+        "fire": "Fire",
+        "lava": "Lava",
+        "frost": "Frost",
+        "storm": "Storm",
+        "acid": "Acid",
+        "void": "Void",
+        "vitality": "Vitality",
+        "poison": "Poison",
+        "sonic": "Sonic",
+        "force": "Force",
+        "mental": "Mental",
+        "spirit": "Spirit",
+        "bleed": "Bleed",
+        "slashing": "Slashing",
+        "piercing": "Piercing",
+        "bludgeoning": "Bludgeoning"
       },
       "PerType": {
         "Hint": "Give a die type its own look. Every other die type uses the default look above.",
@@ -1241,11 +1291,18 @@
       "Image": "Picture",
       "ImageOpacity": "Picture opacity (fades into the colour below)",
       "ImageDarkness": "Picture darkness",
+      "ImageFit": "Picture fit",
+      "Fit": {
+        "cover": "Fill (crops the edges)",
+        "contain": "Whole picture",
+        "stretch": "Stretch"
+      },
       "Browse": "Browse",
       "RimColor": "Rim colour",
       "RimWidth": "Rim width",
       "Corners": "Rounded corners",
       "DesignImage": "Design picture",
+      "DesignImageHint": "A design is a stencil: its light parts are painted in the design colour. To show a picture in its own colours across the whole floor, choose the Picture surface instead.",
       "DesignColor": "Design colour",
       "DesignSize": "Design size",
       "DesignOpacity": "Design strength",
@@ -1262,6 +1319,8 @@
       "PresetDelete": "Remove this saved tray",
       "PresetDefault": "Tray",
       "PopOut": "Show on another screen",
+      "Tuck": "Tuck the tray away: it slides in only while dice roll",
+      "Untuck": "Bring the dice tray back",
       "WindowTitle": "Dice tray",
       "WindowBlocked": "The dice tray window could not open: allow pop-ups for Foundry and try again."
     },
@@ -1310,6 +1369,8 @@
       "DualityAdv": "Duality roll, advantage",
       "DualityDis": "Duality roll, disadvantage",
       "DualityHint": "Roll Hope and Fear with Daggerheart's own roll dialog (traits and experiences are added there)",
+      "DualityTile": "Duality",
+      "DualityTileHint": "Roll Hope and Fear now, with the tray's advantage (Roll with no dice picked opens Daggerheart's roll dialog)",
       "Clear": "Clear the dice",
       "Roll": "Roll",
       "RollHint": "Roll these dice",
@@ -1334,6 +1395,22 @@
     "Physical": {
       "Mark": "Rolled with physical dice ({methods})"
     },
+    "Manual": {
+      "Button": "Dice: {mode} (click: {next})",
+      "Name": {
+        "auto": "rolled for you",
+        "manual": "type in my results",
+        "hand": "throw by hand"
+      },
+      "Locked": "Locked by the GM",
+      "NoPermission": "You can't type in dice results yet: your GM needs to give you Foundry's \"Make Manual Rolls\" permission (Game Settings, Configure Permissions). Until then your dice are rolled for you.",
+      "PlayersNoPermission": "Dicer: these players can't type in their dice results until they have Foundry's \"Make Manual Rolls\" permission (Game Settings, Configure Permissions): {names}. Foundry rolls their dice for them instead.",
+      "Mode": {
+        "auto": "Your dice are rolled for you again.",
+        "manual": "Your dice are now typed in: roll your real dice and enter what they show.",
+        "hand": "Your rolls are now thrown by hand: grab the dice, shake them and throw."
+      }
+    },
     "SettingsGroup": {
       "General": "General",
       "Graphics": "Graphics",
@@ -1344,6 +1421,7 @@
       "Hand": "Rolling by hand",
       "Areas": "Roll areas",
       "Chat": "Chat and dice trays",
+      "Manual": "Typed-in dice",
       "Other": "Other"
     },
     "PetWindow": {
@@ -1354,7 +1432,7 @@
       "Settings": "Pet settings",
       "Player": "Player",
       "PlayerHint": "GM only: set the pet for another player; every change saves on them",
-      "OtherSettings": "This player's pet display settings (size, view, sounds and so on) are their own: only they can change them."
+      "OtherSettings": "You set the two switches above for them; their other pet settings are theirs alone."
     },
     "Stats": {
       "Title": "Roll stats",
@@ -1408,7 +1486,6 @@
       "RunValue": "{n} in a row",
       "Worst": "Latest 1",
       "Best": "Latest 20",
-      "MomentOn": "{value} on {label}",
       "MomentPlain": "A natural {value}",
       "Mood": {
         "proud": "{name}'s {pet} is strutting. The dice love them right now.",

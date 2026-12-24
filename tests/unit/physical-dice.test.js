@@ -88,6 +88,14 @@ test('no physical dice, or the setting not registered: no mark', () => {
   expect(mark(html)).toBeNull();
 });
 
+test('chatMarks off: no hand mark and no physical mark', () => {
+  globalThis.game.settings.get = (ns, k) => (k === 'chatMarks' ? false : mode);
+  const hand = { options: { dicerHand: { id: 'h', by: 'u', n: 1, physics: true } }, dice: [{ method: 'dicer' }] };
+  const html = card();
+  markCard({ rolls: [hand, roll('pixels')] }, html);
+  expect(html.querySelector('.dicer-card-mark')).toBeNull();
+});
+
 test('a hand-thrown roll with physical dice gets both marks, each once', () => {
   globalThis.game.i18n.localize = (k) => k;
   const hand = { options: { dicerHand: { id: 'h', by: 'u', n: 1 } }, dice: [{ method: 'dicer' }] };

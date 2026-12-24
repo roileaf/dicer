@@ -318,6 +318,8 @@
           <p class="dicer-hint">{{localize "DICER.Appearance.Glow.Hint"}}</p>
           <div class="dicer-ae-row"><div class="dicer-field dicer-ae-color"><span>{{localize "DICER.Appearance.Glow.Color"}}</span><span class="dicer-ae-color-pair"><input type="color" value="{{form.glow.color}}" data-color-for="glow.color" aria-label="{{localize "DICER.Appearance.Glow.Color"}}"><input type="text" name="glow.color" value="{{form.glow.color}}" maxlength="7" spellcheck="false" aria-label="{{localize "DICER.Appearance.Glow.Color"}}"></span></div><label class="dicer-field dicer-ae-range"><span>{{localize "DICER.Appearance.Glow.Intensity"}}<output data-for="glow.intensity">{{pct.intensity}}</output></span><input type="range" name="glow.intensity" min="0" max="2" step="0.05" value="{{form.glow.intensity}}"></label></div>
           
+          <label class="dicer-ae-toggle" data-tooltip="{{localize "DICER.Appearance.Glow.LightHint"}}"><input type="checkbox" name="fx.light" {{#if form.fx.light}}checked{{/if}}><span>{{localize "DICER.Appearance.Glow.Light"}}</span></label>
+          <label class="dicer-field"><span>{{localize "DICER.Appearance.Trail.Label"}}</span><select name="fx.trail" data-tooltip="{{localize "DICER.Appearance.Trail.Hint"}}">{{#each trails}}<option value="{{id}}" {{#if active}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         </div>
       </details>
 

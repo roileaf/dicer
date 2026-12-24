@@ -83,7 +83,7 @@ describe('precision is a PF2e damage type', () => {
     expect(a.numbers).toMatchObject({ color: '#ffffff', fill: 'glow', relief: 'engraved', pips: false });
     expect(a.glow).toEqual({ color: '#ffffff', intensity: 0.1 });
     expect(P.soundMaterial).toBe('stone');
-    expect(P.landing).toEqual({ effect: null, sound: { builtin: 'thud' } });
+    expect(P.landing).toEqual({ effect: null, sound: { builtin: 'tick' } });
   });
 
   test('the other built-in looks keep their rounded edges and classic d4', () => {
@@ -136,14 +136,14 @@ describe('detection inside the weapon instance', () => {
     const weapon = new Die(1, 8);
     const roll = damageRoll(new DamageInstance('slashing', [new Grouping(new Arith('+', [weapon, num(4)]), 'slashing')]));
     expect(damageTypesByTerm(roll).get(weapon)).toBe('slashing');
-    expect(themer().forRoll(roll)(weapon, 0)).toBe(DAMAGE_THEMES.physical);
+    expect(themer().forRoll(roll)(weapon, 0)).toEqual({ ...DAMAGE_THEMES.physical, landing: { effect: null, sound: { builtin: 'hack' } } });
   });
 
   test('outside PF2e: a dnd5e-style piercing die is unchanged', () => {
     const d = { faces: 6, results: [], options: { flavor: 'piercing' } };
     const roll = { options: {}, terms: [d] };
     expect(damageTypesByTerm(roll).get(d)).toBe('piercing');
-    expect(themer().forRoll(roll)(d, 0)).toBe(DAMAGE_THEMES.physical);
+    expect(themer().forRoll(roll)(d, 0)).toEqual({ ...DAMAGE_THEMES.physical, landing: { effect: null, sound: { builtin: 'skewer' } } });
   });
 });
 

@@ -67,6 +67,8 @@ export function patchResolverChoice(Roll = globalThis.foundry?.dice?.Roll) {
  *   DicerResolver, which gives its dice Foundry's form). One with its own resolver cannot (Foundry
  *   would use its generic one, H-17, one warning): then, and for a user who may not roll by hand,
  *   every `dicer` entry goes, the user's too.
+ * - Type in my dice results (manualEntry) on: its `manual` dice are held like another method's,
+ *   required included (an entry required stashed earlier comes back as manual and stays).
  * Writes only on a change; the stash and the record are written (and awaited) before the
  * configuration, so a failed write never loses the entries they hold.
  */
@@ -95,6 +97,8 @@ export async function syncConfig({ getSetting, user, getCore, setCore, setSettin
   for (const k in was) if (was[k] !== 'dicer' || (usable && !ours.has(k))) out[k] = was[k];
   for (const k in stash) if (!out[k]) out[k] = stash[k];
   for (const k in stash) delete stash[k];
+  const typed = getSetting('manualEntry') === true;
+  if (typed) for (const k in out) if (out[k] === 'manual') held.add(k);
   const mapped = [];
   if (usable && diceOnDicer(getSetting)) {
     const chosen = getSetting('handRollTypes');

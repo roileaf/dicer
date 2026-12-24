@@ -1,4 +1,4 @@
-import { createDice3dApi, createDebugCounters, materialReadyNotifier, recipientsOf } from '../../src/api/dice3d.js';
+import { createDice3dApi, createDebugCounters, materialReadyNotifier, recipientsOf, WARM_WAIT_MS } from '../../src/api/dice3d.js';
 import { getShape } from '../../src/core/dice-shapes.js';
 import { planThrow } from '../../src/throw/throw-planner.js';
 import { createRegistry } from '../../src/compat/registry.js';
@@ -742,6 +742,30 @@ describe('Task 11: showForRoll privacy, hooks, show and animateRoll', () => {
       expect(diceBox.roll).not.toHaveBeenCalled();
     });
 
+    test('a messageMode of public, gm or blind shows on every client, like Dice So Nice 6', async () => {
+      // PF2e Toolbelt's Target Helper rolls a player's save on the GM's client: the player saw nothing
+      const socket = { on: vi.fn(), off: vi.fn(), emit: vi.fn() };
+      me = { id: 'gm', isGM: true };
+      const bob = { id: 'bob', isGM: false };
+      a = make({ socket, getUser: (id) => (id === 'bob' ? bob : undefined) });
+      a.animateRoll(roll(20, 7), { author: bob, speaker: {} }, { messageMode: 'public' });
+      expect(socket.emit).toHaveBeenCalledTimes(1);
+      expect(socket.emit.mock.calls[0][1]).toMatchObject({ authorId: 'bob' });
+      expect(socket.emit.mock.calls[0][2]).toBeUndefined();
+      a.animateRoll(roll(20, 7), { author: 'bob', speaker: {} }, { messageMode: 'gmroll' });
+      expect(socket.emit.mock.calls[1][2]).toEqual({ recipients: ['bob'] });
+      // self, no messageMode and the older two-argument form stay on this client
+      a.animateRoll(roll(20, 7), { author: bob }, { messageMode: 'self' });
+      a.animateRoll(roll(20, 7), { author: bob }, {});
+      a.animateRoll(roll(20, 7), { ghost: false });
+      expect(socket.emit).toHaveBeenCalledTimes(2);
+      // blind from a player's client: the real dice go to the GMs only
+      me = bob;
+      a.animateRoll(roll(20, 7), { speaker: {} }, { messageMode: 'blind' });
+      expect(socket.emit.mock.calls[2][1]).toMatchObject({ blind: true });
+      expect(socket.emit.mock.calls[2][2]).toEqual({ recipients: ['gm'] });
+    });
+
     test("a 'blind' animateRoll shows the real dice on the GM client", async () => {
       me = { id: 'gm', isGM: true };
       a.animateRoll(roll(20, 7), { speaker: { actor: 'npc' } }, { messageMode: 'blind' });
@@ -1113,6 +1137,13 @@ describe('trigger editor helpers (Task 12)', () => {
     expect(ctx.modes).toEqual({ myfx: 'My Fx' });
     expect(Array.isArray(ctx.diceTypes)).toBe(true);
   });
+
+  test('_triggerContext lists {id, name} trigger results by id', () => {
+    const registry = createRegistry();
+    registry.addSFXTrigger('dh', 'Duality', [{ id: 'hope', name: 'With Hope' }, { id: 'fear', name: 'With Fear' }]);
+    const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry });
+    expect(a._triggerContext().triggers).toEqual([{ id: 'dh', name: 'Duality', results: ['hope', 'fear'] }]);
+  });
 });
 
 describe('_throwLook', () => {
@@ -1151,6 +1182,79 @@ describe('_throwLook', () => {
     expect(by.d6).toMatchObject({ system: 'trs', dsnType: 'd6', faces: { kind: 'labels' } });
     expect(by.d6.model).toBeUndefined();
     expect('system' in by.d4).toBe(false); // no preset for it: just the look
+  });
+
+  test("a theme imported from a module dice set throws on that set's presets, as its rolls do", () => {
+    const presets = { d20: { labels: ['a'] }, d6: { labels: ['b'] } };
+    const registry = { presetFor: vi.fn((sys, type) => (sys === 'irl-pc-essie' ? presets[type] ?? null : null)) };
+    const facesFor = vi.fn(() => ({ kind: 'labels' }));
+    const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry, facesFor });
+    a._throwLook({ id: 'user.u.essie', appearance: theme.appearance, system: 'irl-pc-essie' });
+    const by = Object.fromEntries(diceBox.roll.mock.calls[0][0].map((s) => [s.type, s]));
+    expect(by.d20).toMatchObject({ system: 'irl-pc-essie', dsnType: 'd20', faces: { kind: 'labels' }, appearance: theme.appearance });
+    expect(by.d6).toMatchObject({ system: 'irl-pc-essie', dsnType: 'd6' });
+    expect('system' in by.d4).toBe(false); // no preset for it: just the look
+  });
+
+  test('a theme with no system throws its look only', () => {
+    const registry = { presetFor: vi.fn(() => ({ labels: ['a'] })) };
+    const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry, facesFor: () => undefined });
+    a._throwLook({ id: 'user.u.plain', appearance: theme.appearance });
+    expect(registry.presetFor).not.toHaveBeenCalled();
+    for (const s of diceBox.roll.mock.calls[0][0]) expect('system' in s).toBe(false);
+  });
+
+  describe('its programs compile on the table first (audit finding 2)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    test('waits for the warm-up of the very dice it throws, then throws them', async () => {
+      let done;
+      const warmLooks = vi.fn(() => new Promise((r) => (done = r)));
+      const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], warmLooks });
+      const p = a._throwLook(theme);
+      expect(warmLooks).toHaveBeenCalledTimes(1);
+      const specs = warmLooks.mock.calls[0][0];
+      expect(specs.map((s) => s.type)).toEqual(TYPES);
+      await Promise.resolve();
+      expect(diceBox.roll).not.toHaveBeenCalled();
+      done();
+      await vi.waitFor(() => expect(diceBox.roll).toHaveBeenCalledTimes(1));
+      expect(diceBox.roll.mock.calls[0][0]).toBe(specs);
+      diceBox.rolls[0].resolve();
+      await p;
+    });
+
+    test(`a slow compile holds the throw back ${WARM_WAIT_MS} ms at most; a failed one not at all`, async () => {
+      vi.useFakeTimers();
+      const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], warmLooks: () => new Promise(() => {}) });
+      const p = a._throwLook(theme);
+      await vi.advanceTimersByTimeAsync(WARM_WAIT_MS - 1);
+      expect(diceBox.roll).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(diceBox.roll).toHaveBeenCalledTimes(1);
+      diceBox.rolls[0].resolve();
+      await p;
+      const b = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], warmLooks: () => Promise.reject(new Error('lost')) });
+      b._throwLook(theme);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(diceBox.roll).toHaveBeenCalledTimes(2);
+    });
+
+    test('_warmLook compiles a theme (a module set with its presets) and skips while dice roll when idle', async () => {
+      const registry = { presetFor: vi.fn((sys, type) => (sys === 'trs' && type === 'd20' ? { modelFile: 'm/d20.glb' } : null)) };
+      const warmLooks = vi.fn(async () => {});
+      const a = createDice3dApi({ diceBox, gate, planThrow, getSetting: (k) => settings[k], registry, warmLooks });
+      expect(Object.keys(a)).not.toContain('_warmLook');
+      await a._warmLook({ kind: 'system', key: 'trs', appearance: theme.appearance });
+      const by = Object.fromEntries(warmLooks.mock.calls[0][0].map((s) => [s.type, s]));
+      expect(by.d20).toMatchObject({ system: 'trs', dsnType: 'd20', model: 'm/d20.glb' });
+      diceBox.rolls.push({}); // a roll in flight
+      await a._warmLook(theme, { idle: true });
+      expect(warmLooks).toHaveBeenCalledTimes(1);
+      await a._warmLook(theme);
+      expect(warmLooks).toHaveBeenCalledTimes(2);
+      expect(diceBox.roll).not.toHaveBeenCalled();
+    });
   });
 
   test("is a preview: thrown with mine 'always', above the window it came from", () => {

@@ -56,7 +56,11 @@ export function readStats(raw) {
 /** A roll's flavour as a short moment label: tags stripped, whitespace folded, cut at LABEL_MAX. */
 export function cleanLabel(flavor) {
   if (typeof flavor !== 'string') return '';
-  const text = flavor
+  // A heading names the roll (pf2e: "<h4><strong>Ranged Strike: …</strong> glyph (result)</h4>
+  // Target … DC …"): its bold title, else the heading, else the whole flavour.
+  const head = flavor.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i)?.[1];
+  const title = head && (head.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1] ?? head);
+  const text = (title?.replace(/<[^>]*>/g, '').trim() ? title : flavor)
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')

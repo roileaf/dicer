@@ -11,6 +11,7 @@ import {
   TRAY_RIMS,
   TRAY_DESIGNS,
   TRAY_SHAPES,
+  TRAY_IMAGE_FITS,
   trayStyle,
   normalizeTrayPresets,
   STITCH_SVG,
@@ -95,6 +96,16 @@ const RIM_LABELS = {
   leather: 'DICER.DiceTray.Rim.leather',
   stone: 'DICER.DiceTray.Rim.stone',
   metal: 'DICER.DiceTray.Rim.metal',
+};
+const FIT_ICONS = {
+  cover: 'fa-expand',
+  contain: 'fa-compress',
+  stretch: 'fa-arrows-left-right-to-line',
+};
+const FIT_LABELS = {
+  cover: 'DICER.DiceTray.Fit.cover',
+  contain: 'DICER.DiceTray.Fit.contain',
+  stretch: 'DICER.DiceTray.Fit.stretch',
 };
 const DESIGN_LABELS = {
   none: 'DICER.DiceTray.Design.none',
@@ -308,6 +319,10 @@ export function trayForm(
       ...(surface === 'image'
         ? [
             row('DICER.DiceTray.Image', path('image', look.image, 'image')),
+            h('div', { class: 'dicer-tt-row' }, [
+              h('span', { text: loc('DICER.DiceTray.ImageFit') }),
+              chips('imageFit', TRAY_IMAGE_FITS, look.imageFit, FIT_LABELS, FIT_ICONS),
+            ]),
             // the picture fades into the tray colour as its opacity goes down
             row('DICER.DiceTray.ImageOpacity', range('imageOpacity', 0, 1, 0.05, look.imageOpacity)),
             row('DICER.DiceTray.Color', colour('color', look.color)),
@@ -332,7 +347,10 @@ export function trayForm(
         DESIGN_ICONS,
       ),
       ...(design === 'custom'
-        ? [row('DICER.DiceTray.DesignImage', path('design.src', look.design.src, 'image'))]
+        ? [
+            row('DICER.DiceTray.DesignImage', path('design.src', look.design.src, 'image')),
+            h('p', { class: 'dicer-hint', text: loc('DICER.DiceTray.DesignImageHint') }),
+          ]
         : []),
       ...(design !== 'none'
         ? [

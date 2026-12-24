@@ -75,6 +75,64 @@ describe('registerTheme', () => {
   });
 });
 
+describe('getTheme', () => {
+  test('reads a module theme, a world theme and the user\'s own, as copies; unknown is null', async () => {
+    const { api } = make();
+    api.registerTheme(theme('necromancer'), { moduleId: MOD });
+    const got = await api.getTheme(`${MOD}.necromancer`);
+    expect(got).toMatchObject({ id: `${MOD}.necromancer`, name: 'necromancer', appearance: { body: { color: '#203020' } } });
+    got.name = 'changed';
+    expect(findTheme(`${MOD}.necromancer`).name).toBe('necromancer');
+    const mine = { getFlag: (s, k) => (k === 'themes' ? [{ id: 'mine.copy', name: 'Mine', appearance: { body: { type: 'opaque', color: '#112233' } } }] : undefined) };
+    expect((await api.getTheme('mine.copy', mine))?.name).toBe('Mine');
+    expect(await api.getTheme('nobody.nothing')).toBeNull();
+    expect(await api.getTheme(42)).toBeNull();
+  });
+});
+
+describe('forModule', () => {
+  const body = { type: 'opaque', color: '#112233' };
+  const withThemes = (list, world = []) => ({
+    getFlag: (s, k) => (k === 'themes' ? list : undefined),
+    world,
+  });
+
+  test('a registered theme carries its module, and a duplicate of it keeps the module (not the add-on fields)', async () => {
+    const { duplicateTheme } = await import('../../src/ui/theme-form.js');
+    const { api } = make();
+    api.registerTheme(theme('d'), { moduleId: MOD });
+    expect(findTheme(`${MOD}.d`).forModule).toBe(MOD);
+    expect(api.listThemes(MOD)[0].forModule).toBe(MOD);
+    const copy = duplicateTheme(findTheme(`${MOD}.d`), 'u1', []);
+    expect(copy.forModule).toBe(MOD);
+    expect(copy).not.toHaveProperty('moduleId');
+  });
+
+  test('a module cannot register a theme for another module', () => {
+    const { api } = make();
+    api.registerTheme(theme('x', { forModule: 'other' }), { moduleId: MOD });
+    expect(findTheme(`${MOD}.x`).forModule).toBe(MOD);
+  });
+
+  test('getTheme and listThemesFor return the themes made for a module, as copies', async () => {
+    const { api } = make();
+    const user = withThemes([
+      { id: 'user.u1.a', name: 'A', appearance: { body }, forModule: MOD },
+      { id: 'user.u1.b', name: 'B', appearance: { body } },
+      { id: 'user.u1.c', name: 'C', appearance: { body }, forModule: 'other' },
+    ]);
+    expect((await api.getTheme('user.u1.a', user)).forModule).toBe(MOD);
+    expect(await api.getTheme('user.u1.b', user)).not.toHaveProperty('forModule');
+    const list = api.listThemesFor(MOD, user);
+    expect(list.map((t) => t.id)).toEqual(['user.u1.a']);
+    expect(list[0]).toMatchObject({ source: 'user', forModule: MOD });
+    list[0].name = 'changed';
+    expect(api.listThemesFor(MOD, user)[0].name).toBe('A');
+    expect(api.listThemesFor('', user)).toEqual([]);
+    expect(api.listThemesFor(42, user)).toEqual([]);
+  });
+});
+
 describe('actor choices', () => {
   test('hasActorChoice: a theme, a non-default look, an appearance, a colorset or a system on any slot', () => {
     const { api } = make();

@@ -354,6 +354,17 @@ test('waitFor(id) on an unknown id resolves true immediately', async () => {
   await expect(gate.waitFor('nope')).resolves.toBe(true);
 });
 
+test('waitFor(id) called in an earlier createChatMessage listener waits for the throw', async () => {
+  let done = false;
+  gate.waitFor('m1').then((v) => (done = v));
+  gate.onCreate(message());
+  await flush();
+  expect(done).toBe(false);
+  diceBox.rolls[0].landed.resolve();
+  await flush();
+  expect(done).toBe(true);
+});
+
 describe('privacy matrix', () => {
   const player = { id: 'p1', isGM: false };
   const gm = { id: 'gm', isGM: true };
@@ -2726,5 +2737,100 @@ describe('Roll All: the rolls of one batch share a throw (deps.join)', () => {
     gate.onCreate(batched('m1', { flags: { core: { initiativeRoll: true }, dicer: { batch: 'b1' } } }));
     expect(join).not.toHaveBeenCalled();
     expect(gate.isAnimating('m1')).toBe(false);
+  });
+});
+
+describe('inline rolls ([[5d20]] in a chat message)', () => {
+  const chip = (roll) => `<a class="inline-roll inline-result" data-roll="${escape(JSON.stringify(roll))}">x</a>`;
+
+  test('a plain message with an inline roll throws its dice', () => {
+    gate = makeGate({ parseRoll: (json) => JSON.parse(json) });
+    li('m1');
+    gate.onCreate(message('m1', { rolls: [], content: `<p>${chip(d20Roll(12))}</p>` }));
+    expect(diceBox.roll).toHaveBeenCalledWith([{ type: 'd20', value: 12 }]);
+  });
+
+  test('a roll message with an inline roll throws both, its own roll first', () => {
+    gate = makeGate({ parseRoll: (json) => JSON.parse(json) });
+    li('m1');
+    const msg = message('m1', { content: chip(d20Roll(4)) });
+    gate.onCreate(msg);
+    expect(diceBox.roll.mock.calls.map((c) => c[0])).toEqual([[{ type: 'd20', value: 17 }], [{ type: 'd20', value: 4 }]]);
+  });
+
+  test('a message with no rolls and no inline roll throws nothing', () => {
+    gate = makeGate({ parseRoll: (json) => JSON.parse(json) });
+    gate.onCreate(message('m1', { rolls: [], content: '<p>hi</p>' }));
+    expect(diceBox.roll).not.toHaveBeenCalled();
+  });
+});
+
+describe("dice above windows 'mine': this user's own chat rolls", () => {
+  const mineOf = (call) => call[1]?.mine === true;
+
+  test('a roll this user posted is thrown mine; another user\'s is not', () => {
+    settings.petsAllowed = false;
+    gate = makeGate({ currentUserId: () => 'me' });
+    gate.onCreate(message('m1', { author: { id: 'me' } }));
+    gate.onCreate(message('m2', { author: { id: 'other' } }));
+    expect(diceBox.roll.mock.calls.map(mineOf)).toEqual([true, false]);
+  });
+
+  test('no author id, or no current user: not mine', () => {
+    settings.petsAllowed = false;
+    gate = makeGate({ currentUserId: () => undefined });
+    gate.onCreate(message('m1', { author: {} }));
+    gate.onCreate(message('m2', { author: { id: 'me' } }));
+    expect(diceBox.roll.mock.calls.map(mineOf)).toEqual([false, false]);
+  });
+});
+
+describe('a roll shown inside another card (dnd5e usage card summaries)', () => {
+  const rule = () => [...document.head.querySelectorAll('style')].map((s) => s.textContent).join('');
+  const card = (outerId, innerId) => {
+    const outer = li(outerId);
+    outer.className = 'chat-message';
+    const inner = document.createElement('div');
+    inner.className = 'card-summary';
+    inner.dataset.messageId = innerId;
+    outer.append(inner);
+    return inner;
+  };
+
+  // earlier tests leave gates mid-roll, each with its own style element
+  beforeEach(() => {
+    document.head.querySelectorAll('style').forEach((s) => s.remove());
+    gate = makeGate();
+  });
+
+  test('is hidden while the dice fly, also when the card renders after the roll started', async () => {
+    const own = li('m1');
+    own.className = 'chat-message';
+    gate.onCreate(message('m1'));
+    const later = card('usage', 'm1');
+    expect(rule()).toContain('.chat-message:not([data-message-id="m1"]) [data-message-id="m1"]');
+    expect(rule()).toContain('display:none!important');
+    expect(getComputedStyle(later).display).toBe('none');
+    expect(getComputedStyle(own).display).not.toBe('none');
+    diceBox.rolls[0].landed.resolve();
+    await flush();
+    expect(rule()).toBe('');
+  });
+
+  test('one rule per animating message, each dropped on its own reveal', async () => {
+    gate.onCreate(message('m1'));
+    gate.onCreate(message('m2'));
+    expect(rule()).toContain('"m1"');
+    expect(rule()).toContain('"m2"');
+    diceBox.rolls[0].landed.resolve();
+    await flush();
+    expect(rule()).not.toContain('"m1"');
+    expect(rule()).toContain('"m2"');
+  });
+
+  test('immediatelyDisplayChatMessages on: nothing is hidden', () => {
+    settings.immediatelyDisplayChatMessages = true;
+    gate.onCreate(message('m1'));
+    expect(rule()).toBe('');
   });
 });

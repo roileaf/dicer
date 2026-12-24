@@ -109,3 +109,10 @@ describe('light pools', () => {
     api.dispose();
   });
 });
+
+test('a look with its light switched off casts no pool, glowing or clear', async () => {
+  const { poolColor } = await import('../../src/throw/dice-box.js');
+  const { normalizeAppearance } = await import('../../src/look/appearance.js');
+  expect(poolColor(normalizeAppearance({ body: { type: 'resin', color: '#10306a' }, light: false }))).toBeNull();
+  expect(poolColor(normalizeAppearance({ body: { type: 'metal' }, glow: { color: '#00ff40', intensity: 2 }, light: false }))).toBeNull();
+});

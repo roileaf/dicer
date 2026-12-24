@@ -19,7 +19,7 @@ import {
   summarize,
 } from '../../src/stats/summary.js';
 import { DELAY, createStatsRecorder } from '../../src/stats/recorder.js';
-import { buildStats, clearUser, luckiest, moodFor, statRows } from '../../src/ui/roll-stats.js';
+import { buildStats, clearUser, luckiest, moment, moodFor, statRows, tidyLabel } from '../../src/ui/roll-stats.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date(2026, 10, 17, 21, 0).getTime();
@@ -45,11 +45,20 @@ describe('reading d20s from rolls', () => {
     expect(d20sOf([bad, roll(d20(20))])).toEqual([20]);
   });
   test('flavour becomes a short plain label', () => {
-    expect(cleanLabel('<h4 class="x">Fortitude&nbsp;Save</h4>  <span>DC 18</span>')).toBe(
-      'Fortitude Save DC 18',
-    );
+    expect(cleanLabel('<span>Fortitude&nbsp;Save</span>  <span>DC 18</span>')).toBe('Fortitude Save DC 18');
+    expect(cleanLabel('Longsword - Attack Roll')).toBe('Longsword - Attack Roll');
     expect(cleanLabel('x'.repeat(80))).toHaveLength(48);
     expect(cleanLabel(undefined)).toBe('');
+  });
+  test('a heading names the roll: its bold title, without the target, DC or result after it', () => {
+    const pf2e =
+      '<h4 class="action">\n  <strong>Ranged Strike: Tactical Seeker Rifle</strong>\n  <span class="action-glyph">A</span>' +
+      '<span class="subtitle degree-of-success">(<span class="criticalSuccess">Critical Success</span>)</span></h4>' +
+      '<div class="target-dc-result"><div class="target-dc">Target: Lady Grey Goblin</div><div class="result">Result: Critical Success</div></div>';
+    expect(cleanLabel(pf2e)).toBe('Ranged Strike: Tactical Seeker Rifle');
+    expect(cleanLabel('<h4 class="x">Fortitude&nbsp;Save</h4>  <span>DC 18</span>')).toBe('Fortitude Save');
+    expect(cleanLabel('<h3><strong> </strong></h3> Wisdom check')).toBe('Wisdom check');
+    expect(cleanLabel('<h4><strong>' + 'x'.repeat(80) + '</strong></h4>')).toHaveLength(48);
   });
 });
 
@@ -179,6 +188,18 @@ describe('the recorder', () => {
     flavor: 'Strike',
     isContentVisible: true,
     ...o,
+  });
+
+  test("leaves out a GM's roll flagged noStats, and counts a player's flagged roll all the same", async () => {
+    const flags = { dicer: { noStats: true } };
+    const gm = setup();
+    gm.rec.onCreate(msg({ flags, author: { id: gm.me.id, isGM: true } }));
+    await gm.rec.flush();
+    expect(gm.me.setFlag).not.toHaveBeenCalled();
+    const player = setup();
+    player.rec.onCreate(msg({ flags, author: { id: player.me.id, isGM: false } }));
+    await player.rec.flush();
+    expect(player.me.setFlag).toHaveBeenCalledTimes(1);
   });
 
   test("a public roll goes to its author's flag, after the delay, added to what is stored", async () => {
@@ -331,5 +352,32 @@ describe('the window', () => {
     setSetting.mockClear();
     await clearUser(user, { isGM: false, setSetting });
     expect(setSetting).not.toHaveBeenCalled();
+  });
+});
+
+describe('Latest 1 / Latest 20', () => {
+  test('a label recorded before 1.5.25 shows up to its target or stripped-tag bracket, without the cut', () => {
+    expect(tidyLabel('Melee Strike: Jaws Target: Ed (AC 21 23 ) Targe…')).toBe('Melee Strike: Jaws');
+    expect(tidyLabel('Treat Disease ( Medicine Check ) Downtime Manip…')).toBe('Treat Disease');
+    expect(tidyLabel('Longsword - Attack Roll (Two-Handed) and some m…')).toBe('Longsword - Attack Roll (Two-Handed) and some m');
+    expect(tidyLabel('Ranged Strike: Tactical Seeker Rifle')).toBe('Ranged Strike: Tactical Seeker Rifle');
+    expect(tidyLabel('…')).toBe('…');
+  });
+
+  test('the die in its colour, then the name; a plain one without a label; a dash when none', () => {
+    globalThis.game = { i18n: { localize: (k) => k, format: (k, d) => `${k}:${d.value}` } };
+    try {
+      const one = moment(1, 'Melee Strike: Jaws Target: Ed (AC 21 23 ) Targe…');
+      expect(one.className).toBe('dicer-stats-moment');
+      expect(one.querySelector('b').className).toBe('is-one');
+      expect(one.querySelector('b').textContent).toBe('1');
+      expect(one.querySelector('span').textContent).toBe('Melee Strike: Jaws');
+      const twenty = moment(20, '');
+      expect(twenty.querySelector('b').className).toBe('is-twenty');
+      expect(twenty.querySelector('span').textContent).toBe('DICER.Stats.MomentPlain:20');
+      expect(moment(1, null).textContent).toBe('—');
+    } finally {
+      delete globalThis.game;
+    }
   });
 });

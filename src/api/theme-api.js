@@ -10,8 +10,12 @@
  * - registerMaterial(moduleId, {cacheKey, beforeShaderCompile}): an animated material a look names.
  * - registerThemeStub(moduleId, {id, name, badge, preview, showInAll, load}): a card now, the theme
  *   from `load()` when it is first selected, assigned, used by a roll or named by a stored default.
+ * - getTheme(id, user): one theme's id, name, appearance and per-die looks (a copy), whichever list it
+ *   is in: built-in, a module's, the world's or the user's own. Null when unknown.
  * - registerBrowserTab(moduleId, tab): a tab in the theme browser after Dicer's own.
  * - getUserDefault / setUserDefault: a user's default theme, as "Use as my default" sets it.
+ * - registerPetAccessory(moduleId, {id, model, slot, scale, offset, kinds, when}): a model the dice
+ *   pets wear.
  * - registerFont(moduleId, {id, label, file}): a number font in the appearance editor, under the
  *   module's name. It is the `file:<file>` font a theme can already name.
  * - hasActorChoice / getActorTheme / setActorTheme / clearActorTheme: an actor's dice choice (its
@@ -26,10 +30,22 @@ import { DICER_TIME } from '../render/dice-material.js';
 import { ADDON_FONTS } from './addon-fonts.js';
 import { chosenRef, isNeverChose, mirrorLookSetting, neverChoseRef } from '../compat/user-looks.js';
 import { BROWSER_TABS, SHOW_IN_ALL, STUBS, loadStub, metaOf } from './addon-registry.js';
+import { ACCESSORIES_HOOK, PET_ACCESSORIES, PET_ACCESSORY_SLOTS } from './pet-accessories.js';
 import { MATERIALS, PROVIDERS, WARM_THEMES, named, flagChoice, providedTheme } from './theme-registry.js';
 
 // the looks compiled ahead for actors and named themes ride this chunk: main.js hooks them up at ready
-export { aheadLooks } from '../render/actor-looks.js';
+import { aheadLooks as ahead } from '../render/actor-looks.js';
+import { dressDuality } from '../compat/daggerheart.js';
+
+/** main.js's ready-time look setup: the actor looks ahead of rolls, and Daggerheart's duality dice. */
+export function aheadLooks(deps) {
+  try {
+    dressDuality(deps.registry);
+  } catch (err) {
+    console.warn('dicer: cannot dress the duality dice', err);
+  }
+  return ahead(deps);
+}
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -165,7 +181,7 @@ export function createThemeApi({ hooks = globalThis.Hooks, modules = () => globa
       STUBS.delete(t.id);
       // registered again without a material: its old hook goes (a look that still names it draws plain)
       if (material === undefined) for (const [key, m] of MATERIALS) if (m.themeId === t.id) MATERIALS.delete(key);
-      ADDON_THEMES.set(t.id, Object.freeze({ ...t, ...metaOf(theme), moduleId }));
+      ADDON_THEMES.set(t.id, Object.freeze({ ...t, ...metaOf(theme), moduleId, forModule: moduleId }));
       if (typeof showInAll === 'boolean' || typeof showInAll === 'function') SHOW_IN_ALL.set(t.id, showInAll);
       else SHOW_IN_ALL.delete(t.id);
       changed();
@@ -205,6 +221,51 @@ export function createThemeApi({ hooks = globalThis.Hooks, modules = () => globa
     /** The registered fonts (copies), all or one module's. */
     listFonts(moduleId) {
       return [...ADDON_FONTS.values()].filter((f) => !moduleId || f.moduleId === moduleId).map((f) => ({ ...f }));
+    },
+    /**
+     * A model the dice pets wear: `{ id, model, slot?, scale?, offset?, tilt?, kinds?, when? }`. `id` starts
+     * with `<moduleId>-` or `<moduleId>.`; `model` is a .glb a module serves; `slot` is 'head' (the
+     * only one so far). `scale`, `offset` (in pet heights: x to the pet's left, y up, z forward)
+     * and `tilt` (degrees: x leans it forward, z to the pet's right, y turns it) tune the fit, `bone`
+     * hangs it on another bone of the pet's model than `head`, `kinds: { cat: { scale, offset, tilt,
+     * bone } }` per pet; `when(kind)` returning false takes it off.
+     * Registering an id again replaces it. Fires `dicer.petAccessoriesChanged`.
+     */
+    registerPetAccessory(moduleId, accessory) {
+      const a = isObj(accessory) ? accessory : {};
+      const slot = a.slot ?? 'head';
+      const ok =
+        isModule(moduleId) &&
+        typeof a.id === 'string' &&
+        hasPrefix(a.id, moduleId) &&
+        typeof a.model === 'string' &&
+        /\.(glb|gltf)$/i.test(a.model) &&
+        PET_ACCESSORY_SLOTS.includes(slot);
+      if (!ok) {
+        console.warn('Dicer | registerPetAccessory: needs an installed moduleId, an id starting with "<moduleId>-" or "<moduleId>.", a .glb model and the slot "head"', a.id);
+        return false;
+      }
+      PET_ACCESSORIES.delete(a.id); // registered again, it is the latest: it wins its slot
+      PET_ACCESSORIES.set(a.id, {
+        id: a.id,
+        moduleId,
+        slot,
+        model: a.model,
+        scale: Number.isFinite(a.scale) && a.scale > 0 ? a.scale : 1,
+        offset: isObj(a.offset) ? { ...a.offset } : null,
+        tilt: isObj(a.tilt) ? { ...a.tilt } : null, // degrees
+        bone: typeof a.bone === 'string' && a.bone ? a.bone : null, // another bone than the head
+        kinds: isObj(a.kinds) ? { ...a.kinds } : null,
+        when: typeof a.when === 'function' ? a.when : null,
+      });
+      hooks?.callAll?.(ACCESSORIES_HOOK);
+      return true;
+    },
+    /** Takes a registered pet accessory away (true when there was one). */
+    unregisterPetAccessory(id) {
+      const had = PET_ACCESSORIES.delete(id);
+      if (had) hooks?.callAll?.(ACCESSORIES_HOOK);
+      return had;
     },
     /**
      * Adds (or replaces) a tab in the theme browser, after Dicer's own: `{ id, label, icon, filter,
@@ -299,9 +360,35 @@ export function createThemeApi({ hooks = globalThis.Hooks, modules = () => globa
       if (had) changed();
       return had;
     },
+    /**
+     * One theme as `{ id, name, appearance, perType }` (a copy), from any list: built-in, module,
+     * world or the user's own (`user` defaults to this client's). A stub loads first. Null when unknown.
+     */
+    async getTheme(id, user = globalThis.game?.user) {
+      if (typeof id !== 'string' || !id) return null;
+      if (STUBS.has(id) && !(await loadStub(id, { retry: true }))) return null;
+      const world = readThemeList(readSetting('worldThemes'), 'world', () => {});
+      const mine = readThemeList(user?.getFlag?.('dicer', 'themes'), 'user', () => {});
+      const found = findTheme(id, { worldThemes: world, userThemes: mine });
+      return found
+        ? structuredClone({ id: found.id, name: found.name, appearance: found.appearance, perType: found.perType ?? {}, ...(found.forModule && { forModule: found.forModule }) })
+        : null;
+    },
     /** The registered module themes (copies), all or one module's. */
     listThemes(moduleId) {
       return [...ADDON_THEMES.values()].filter((t) => !moduleId || t.moduleId === moduleId).map((t) => structuredClone(t));
+    },
+    /**
+     * The world's themes and this user's own that are made for a module (their `forModule`): copies of
+     * `{ id, name, appearance, perType, forModule, source }`. Resolve a stored id with `getTheme`.
+     */
+    listThemesFor(moduleId, user = globalThis.game?.user) {
+      if (typeof moduleId !== 'string' || !moduleId) return [];
+      const world = readThemeList(readSetting('worldThemes'), 'world', () => {});
+      const mine = readThemeList(user?.getFlag?.('dicer', 'themes'), 'user', () => {});
+      return [...world, ...mine]
+        .filter((t) => t.forModule === moduleId)
+        .map((t) => structuredClone({ id: t.id, name: t.name, appearance: t.appearance, perType: t.perType ?? {}, forModule: t.forModule, source: t.source }));
     },
     /**
      * The theme id a user's dice default to, or "default": what the browser's "Use as my default"

@@ -32,9 +32,11 @@ export const STEP_SECONDS = 1 / 60;
  * state, so its impacts' frames are one later. All four walls stand from step 0 unless a die
  * has no launch (then the seeded spawn's wall opens as usual). An entry with `rest: true` (grab and
  * toss: a landed die lying where it is) is clamped with no margin and y >= 0, and never lifted.
- * DONE: {id, settledStep, nudges: number[]} (nudges per die, all 0 unless free).
- * READERS: {readers} (computeReaders(), sent by the lazy hand chunk before its first free throw;
- * messages are handled in order, so it lands before that throw).
+ * DONE: {id, settledStep, nudges: number[]} (nudges per die).
+ * Any throw, free or not, nudges a die that rests cocked once READERS has arrived (a seeded throw's
+ * result is turned onto the face that landed, so a die left on an edge would show it tilted).
+ * READERS: {readers} (computeReaders(), which INIT carries too; the lazy hand chunk sends it before
+ * its first free throw; messages are handled in order).
  */
 export const MAX_OBSTACLES = 3;
 export const MAX_NUDGES = 3;

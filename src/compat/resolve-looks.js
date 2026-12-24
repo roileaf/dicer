@@ -1,6 +1,7 @@
 /**
  * Decides what each die looks like. The first matching rule wins, per term:
  *   1. term.options.appearance   2. term.options.colorset
+ *   2b. the default colorset of the Dice So Nice role the term plays (addRole detectors: options.dsnRole or a modifier)
  *   3. the damage theme of the term's damage type (P4-D3; also sets soundMaterial): the viewer's own
  *      override, else the damage looks of the theme the die would wear (its own `damage` map), else the world's
  *   3b. the term's flavor as a colorset name (only with no damage theme: a [fire] damage die is themed)
@@ -39,7 +40,34 @@ const FALLBACK_REF = { look: 'default' }; // what readUserLooks supplies when a 
  * die ('c' gives 'dc', 'f' gives 'df'), which is how DSN presets name them.
  */
 
+/**
+ * playerColorDice (issue 23): a user's colour as a body ({color, color2: the same, darker}), or
+ * null when it is not a #rrggbb colour. Foundry's user.color is a Color, whose string is its hex.
+ */
+export function bodyTint(c) {
+  const hex = c == null ? '' : String(c).toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(hex)) return null;
+  const dark = [1, 3, 5].map((i) => (((parseInt(hex.slice(i, i + 2), 16) * 7 + 10) / 20) | 0).toString(16).padStart(2, '0'));
+  return { color: hex, color2: '#' + dark.join('') };
+}
+
 const systemOf = (v) => (isPlainObject(v) && typeof v.system === 'string' && v.system ? v.system : null);
+
+/**
+ * The default look (appearance, else colorset) of the Dice So Nice role (addRole) a term plays, or null: options.dsnRole
+ * names the role, else a modifier's leading letters that the role lists in detectors.modifiers
+ * (Daggerheart's Hope die carries 'h', its Fear die 'f'). Its die type's defaults go over its global ones.
+ */
+export function roleAppearance(term, type, registry, index) {
+  const id = term.options && term.options.dsnRole;
+  const keys = Array.isArray(term.modifiers) ? term.modifiers.map((m) => /^[a-z]*/.exec(String(m).toLowerCase())[0]) : [];
+  const role = registry.getRoles().find(
+    (r) => !r.deleted && (id ? r.id === id : keys.some((k) => k && r.detectors && [].concat(r.detectors.modifiers).includes(k))),
+  );
+  if (!role || (Array.isArray(role.dieTypes) && !role.dieTypes.includes(type))) return;
+  const d = role.defaults || {};
+  return (lookRefToAppearance({ ...d.global, ...d[type] }, registry, index) || 0).appearance;
+}
 
 /**
  * @param {object} deps
@@ -68,6 +96,7 @@ export function createLookResolver({
   getWorldThemes = () => [],
   getWorldDefaultTheme = () => '',
   getLockPlayerLooks = () => false,
+  getPlayerColorDice = () => false,
   damageOverDiceSet = () => true,
   warn = console.warn,
 }) {
@@ -120,10 +149,17 @@ export function createLookResolver({
     } catch {
       /* no world default */
     }
+    let tint = null;
+    try {
+      if (getPlayerColorDice()) tint = bodyTint(user?.color);
+    } catch {
+      /* no player colour */
+    }
     return {
       user,
       worldDefault,
       locked,
+      tint,
       themes: { worldThemes, userThemes },
       onMissingTheme: (themeId) => {
         const key = `${authorId}|${themeId}`;
@@ -163,6 +199,8 @@ export function createLookResolver({
     if (!appearance) {
       appearance = colorsetNameToAppearance(options.colorset, registry, index);
     }
+    // 2b. A Dice So Nice role's default colorset (addRole): a Daggerheart Hope or Fear die.
+    appearance ||= roleAppearance(term, type, registry, index);
     // The damage theme (P4-D3): after explicit colorsets, before actor/user looks. It also beats a
     // flavor colorset: PF2e and 5e flavor each damage die with its type ([fire]), which would
     // otherwise match the flat built-in colorset of that name.
@@ -195,6 +233,7 @@ export function createLookResolver({
     const themeMap = typeof ownRef?.theme === 'string' ? findTheme(ownRef.theme, ctx.themes)?.damage : undefined;
 
     let soundMaterial;
+    let own = false;
     let themed = null; // the Plan 5 theme the die resolved to: {themeId, soundMaterial?, ...}
     const theme = appearance ? null : themeOf?.(term, index, themeMap);
     if (theme?.appearance) {
@@ -216,6 +255,7 @@ export function createLookResolver({
       if (got) {
         appearance = got.appearance;
         themed = got;
+        own = true;
       }
       // a module dice set's system on its own (no look): the author's looks dress the dice it skips
       system = sysOf(ref);
@@ -229,6 +269,7 @@ export function createLookResolver({
 
     const preset = type ? registry.presetFor?.(system ?? STANDARD, type) : null;
     if (!appearance) {
+      own = true;
       // Rules 5-6: the preset's colorset replaces the author's look, then the default.
       const fromPreset = preset?.colorset ? presetAppearance(preset, index) : null;
       if (fromPreset) appearance = fromPreset;
@@ -241,6 +282,8 @@ export function createLookResolver({
       }
     }
 
+    // The roller's own look (rules 4-6) wears their colour; a roll, flavor or damage colour stays.
+    if (own && ctx.tint) appearance = { ...appearance, body: { ...appearance.body, ...ctx.tint } };
     const out = { appearance };
     if (type) out.dsnType = type;
     // DiceBox finds the preset again by system + dsnType (diceSoNiceOnMaterialReady, P3-R3).

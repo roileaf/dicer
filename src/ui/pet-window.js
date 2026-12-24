@@ -26,6 +26,10 @@ const ICONS = {
   imp: 'fa-fire',
   robot: 'fa-robot',
   jester: 'fa-masks-theater',
+  raven: 'fa-raven',
+  spider: 'fa-spider',
+  skull: 'fa-skull',
+  drone: 'fa-drone',
 };
 const LABELS = {
   none: 'None',
@@ -44,7 +48,15 @@ const LABELS = {
   imp: 'Imp',
   robot: 'Robot',
   jester: 'Jester',
+  raven: 'Raven',
+  spider: 'Spider',
+  skull: 'Skull',
+  drone: 'Drone',
 };
+/** Kinds offered only in some game systems: the drone is Starfinder 2e's. A pet already of that kind stays in the list. */
+const SYSTEM_KINDS = { drone: 'sf2e' };
+export const kindsShown = (current) =>
+  PET_KINDS.filter((k) => !SYSTEM_KINDS[k] || k === current || globalThis.game?.system?.id === SYSTEM_KINDS[k]);
 const loc = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 const me = () => globalThis.game?.user;
 const setting = (key) => {
@@ -117,6 +129,16 @@ export function readPitch(user) {
   return typeof p === 'number' && Number.isFinite(p) ? Math.min(2, Math.max(0.5, p)) : 1;
 }
 
+/** The GM-set showPets/showOthersPets on the user's dicer.pet flag (false hides; they beat the player's own setting). */
+export function shows(user) {
+  try {
+    const f = user?.getFlag?.(MODULE, 'pet');
+    return { showPets: f?.showPets !== false, showOthersPets: f?.showOthersPets !== false };
+  } catch {
+    return {};
+  }
+}
+
 /** Whether the user's pet catches their natural 20s (dicer.pet flag `catch`, pet chunk catch.js; off by default). */
 export function readCatch(user) {
   try {
@@ -162,7 +184,7 @@ export function buildPetForm(pet, { allowed = true, hidden = false, players = []
   const chips = h(
     'div',
     { class: 'dicer-pet-kinds', role: 'radiogroup', 'aria-label': loc('DICER.Appearance.Pet.Title') },
-    PET_KINDS.map((id) =>
+    kindsShown(pet.kind).map((id) =>
       h('button', { type: 'button', class: `dicer-pet-kind${id === pet.kind ? ' active' : ''}`, role: 'radio', 'aria-checked': String(id === pet.kind), 'data-kind': id }, [
         h('i', { class: `fa-solid ${ICONS[id]}`, 'aria-hidden': 'true' }),
         h('span', { text: loc(`DICER.Appearance.Pet.${LABELS[id]}`) }),
@@ -191,7 +213,7 @@ export function buildPetForm(pet, { allowed = true, hidden = false, players = []
     h('span', { text: loc('DICER.Appearance.Pet.Catch') }),
   ]);
   const registered = globalThis.game?.settings?.settings;
-  const rows = other ? [] : PET_SETTINGS.map((key) => settingRow(key, registered?.get?.(`dicer.${key}`), setting(key))).filter(Boolean);
+  const rows = (other ? PET_SETTINGS.slice(0, 2) : PET_SETTINGS).map((key) => settingRow(key, registered?.get?.(`dicer.${key}`), other ? pet[key] : setting(key))).filter(Boolean);
   return h('form', { class: 'dicer-pet-window' }, [
     ...notes,
     chips,
@@ -258,7 +280,7 @@ export function openPetWindow() {
       const u = this.target;
       const players = petPlayers();
       return buildPetForm(
-        { ...readPet(u), pitch: readPitch(u), catch: readCatch(u) },
+        { ...readPet(u), pitch: readPitch(u), catch: readCatch(u), ...shows(u) },
         { allowed: setting('petsAllowed') !== false, hidden: setting('showPets') === false, players, target: u?.id },
       );
     }
@@ -316,6 +338,10 @@ export function openPetWindow() {
     /** A pet setting changed: saved at once (its own onChange wakes the pets); showPets redraws the notes. */
     async #onSetting(key, el) {
       const cfg = globalThis.game.settings.settings.get(`dicer.${key}`);
+      if (this.target !== me()) {
+        if (!(await savePet({ [key]: controlValue(el, cfg) }, this.target))) this.render();
+        return;
+      }
       try {
         await globalThis.game.settings.set(MODULE, key, controlValue(el, cfg));
       } catch (err) {

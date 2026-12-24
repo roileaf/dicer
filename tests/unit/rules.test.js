@@ -194,6 +194,15 @@ describe('dsnDefaultsToRules', () => {
     expect(rules[6].result.label).toBe('Hope');
   });
 
+  it("a trigger's own result named like an outcome (Daggerheart's \"critical\") stays that result", () => {
+    const warn = vi.fn();
+    const results = ['hope', 'critical'];
+    const triggers = new Map([['dh', { id: 'dh', name: 'Duality', results }]]);
+    const rules = dsnDefaultsToRules([{ diceType: 'dh', onResult: ['critical'], specialEffect: 'Fx' }], triggers, warn);
+    expect(warn).not.toHaveBeenCalled();
+    expect(rules[0].result).toEqual({ kind: 'label', label: 'critical' });
+  });
+
   it('warns once per unknown onResult and drops it', () => {
     const warn = vi.fn();
     const list = [

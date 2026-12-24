@@ -253,20 +253,28 @@ test('thumbnails still resolve while a preview runs, at their own size', async (
   s.t.dispose();
 });
 
-test('a preview frame never runs while a thumbnail capture is pending', async () => {
+test('a preview frame never runs while a thumbnail draws, and draws only its own die once the canvas is copied', async () => {
   const s = setup();
   let release;
+  let during = null;
   s.r.canvas.toBlob = (cb) => (release = () => cb({}));
   s.t.preview(target(), theme(0));
+  const n0 = s.r.renderer.render.mock.calls.length;
+  // a preview tick inside the thumbnail's own render draws nothing (busy)
+  s.r.renderer.render.mockImplementationOnce(() => {
+    s.step();
+    during = s.r.renderer.render.mock.calls.length;
+  });
   const p = s.t.thumbnail(theme(1), 'd20');
   while (!release) await new Promise((r) => setTimeout(r, 0));
+  expect(during).toBe(n0 + 1);
+  // toBlob copies the canvas at once: the preview may draw again, without the thumbnail's die
   const n = s.r.renderer.render.mock.calls.length;
   s.step();
-  expect(s.r.renderer.render.mock.calls.length).toBe(n);
-  release();
-  await p;
-  s.step();
   expect(s.r.renderer.render.mock.calls.length).toBe(n + 1);
+  expect(s.r.dice.at(-1)).toBe(1);
+  release();
+  expect(await p).toBe('blob:x');
   s.t.dispose();
 });
 

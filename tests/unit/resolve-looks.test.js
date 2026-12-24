@@ -17,7 +17,7 @@ const RES = { result: 1 };
 const CRYSTAL = LOOKS['sharp-crystal'].appearance;
 const RUBY = LOOKS['ruby-classic'].appearance;
 
-function make({ users = {}, actors = {}, facesFor, worldDefault = '', lock = false } = {}) {
+function make({ users = {}, actors = {}, facesFor, worldDefault = '', lock = false, playerColor = false } = {}) {
   const registry = createRegistry({ warn: () => {} });
   const warn = vi.fn();
   const resolver = createLookResolver({
@@ -28,6 +28,7 @@ function make({ users = {}, actors = {}, facesFor, worldDefault = '', lock = fal
     facesFor,
     getWorldDefaultTheme: () => worldDefault,
     getLockPlayerLooks: () => lock,
+    getPlayerColorDice: () => playerColor,
   });
   return { registry, warn, resolver };
 }
@@ -105,6 +106,62 @@ test('two authors in one roll resolve independently', () => {
   });
   expect(look(resolver, term(20), 'a').appearance).toBe(RUBY);
   expect(look(resolver, term(20), 'b').appearance).toBe(CRYSTAL);
+});
+
+describe('Dice So Nice roles (addRole detectors): Daggerheart duality dice', () => {
+  const HOPE = { name: 'dh-hope', foreground: '#ffffff', background: '#ffe760', outline: '#000000', edge: '#ffffff', texture: 'none', material: 'metal' };
+  const FEAR = { name: 'dh-fear', foreground: '#000000', background: '#0032b1', outline: '#ffffff', edge: '#000000', texture: 'none', material: 'metal' };
+  const role = (id, mod, colorset, extra = {}) => ({
+    id,
+    dieTypes: ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'],
+    detectors: { modifiers: [mod] },
+    defaults: { global: { colorset, system: 'standard' } },
+    ...extra,
+  });
+  async function duality(opts = {}) {
+    const made = make(opts);
+    await made.registry.addColorset(HOPE);
+    await made.registry.addColorset(FEAR);
+    made.registry.addRole(role('hope', 'h', 'dh-hope'), { package: 'daggerheart' });
+    made.registry.addRole(role('fear', 'f', 'dh-fear'), { package: 'daggerheart' });
+    return made;
+  }
+  const hopeLook = colorsetNameToAppearance;
+
+  test("the Hope die ('h') and the Fear die ('f') wear their roles' colorsets, over the author's look", async () => {
+    const { registry, resolver } = await duality({ users: { u: user({ global: { look: 'ruby-classic' } }) } });
+    const hope = look(resolver, term(12, { modifiers: ['h'] }), 'u');
+    const fear = look(resolver, term(12, { modifiers: ['f'] }), 'u');
+    expect(hope.appearance).toEqual(hopeLook('dh-hope', registry, 0));
+    expect(fear.appearance).toEqual(hopeLook('dh-fear', registry, 0));
+    expect(hope.appearance).not.toEqual(fear.appearance);
+    expect(hope.system).toBe('standard');
+  });
+  test('a plain die and modifiers that only start alike (kh, r1) keep the author look', async () => {
+    const { resolver } = await duality({ users: { u: user({ global: { look: 'ruby-classic' } }) } });
+    expect(look(resolver, term(20), 'u').appearance).toBe(RUBY);
+    expect(look(resolver, term(20, { modifiers: ['kh1', 'r1'] }), 'u').appearance).toBe(RUBY);
+  });
+  test('options.dsnRole names the role; a colorset on the term still wins', async () => {
+    const { registry, resolver } = await duality();
+    expect(look(resolver, term(12, { options: { dsnRole: 'fear' } }), 'u').appearance).toEqual(hopeLook('dh-fear', registry, 0));
+    const explicit = look(resolver, term(12, { modifiers: ['h'], options: { colorset: 'fire' } }), 'u');
+    expect(explicit.appearance).toEqual(fire);
+  });
+  test("a die type the role leaves out, a deleted role, or a role colorset nobody registered is not dressed", async () => {
+    const { registry, resolver } = await duality();
+    expect(look(resolver, term(100, { modifiers: ['h'] }), 'u').appearance).toEqual(DEFAULT_APPEARANCE);
+    registry.addRole(role('ghost', 'g', 'nope'));
+    expect(look(resolver, term(12, { modifiers: ['g'] }), 'u').appearance).toEqual(DEFAULT_APPEARANCE);
+    registry.addRole({ ...role('fear', 'f', 'dh-fear'), deleted: true });
+    expect(look(resolver, term(12, { modifiers: ['f'] }), 'u').appearance).toEqual(DEFAULT_APPEARANCE);
+  });
+  test("a die type's own defaults go over the role's global ones", async () => {
+    const { registry, resolver } = await duality();
+    registry.addRole(role('adv', 'a', 'dh-hope', { defaults: { global: { colorset: 'dh-hope' }, d6: { colorset: 'dh-fear' } } }));
+    expect(look(resolver, term(6, { modifiers: ['a'] }), 'u').appearance).toEqual(hopeLook('dh-fear', registry, 0));
+    expect(look(resolver, term(8, { modifiers: ['a'] }), 'u').appearance).toEqual(hopeLook('dh-hope', registry, 0));
+  });
 });
 
 describe('systems and presets', () => {
@@ -730,5 +787,59 @@ describe("a roller's default dice follow the moon (registry.moonRef)", () => {
     expect(look(resolver, term(20), 'u').appearance).toBe(DEFAULT_APPEARANCE);
     expect(look(resolver, term(6), 'u').appearance).toBe(DEFAULT_APPEARANCE);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('player colour dice (issue 23)', () => {
+  const coloured = (flag, color = '#33aa55') => ({ ...user(flag), color: { toString: () => color } });
+  const T = (id) => ({ global: { theme: id } });
+  test('off: a player colour changes nothing', () => {
+    const { resolver } = make({ users: { p: coloured(undefined) } });
+    expect(look(resolver, term(20), 'p').appearance).toEqual(DEFAULT_APPEARANCE);
+  });
+  test('on: the default look takes the player colour as its body, darker as its second colour; the rest is kept', () => {
+    const { resolver } = make({ users: { p: coloured(undefined) }, playerColor: true });
+    const got = look(resolver, term(20), 'p').appearance;
+    expect(got.body.color).toBe('#33aa55');
+    expect(got.body.color2).toBe('#123c1e');
+    expect({ ...got, body: DEFAULT_APPEARANCE.body }).toEqual(DEFAULT_APPEARANCE);
+    expect(DEFAULT_APPEARANCE.body.color).toBe('#1f5fd1');
+  });
+  test('on: a chosen theme, a per-type look, the world default under the lock and an actor look are tinted', () => {
+    const p = make({ users: { p: coloured({ ...T('ruby-classic'), d6: T('obsidian').global }) }, playerColor: true });
+    const ruby = look(p.resolver, term(20), 'p');
+    expect(ruby.themeId).toBe('ruby-classic');
+    expect(ruby.appearance.body.color).toBe('#33aa55');
+    expect(ruby.appearance.interior).toEqual(RUBY.interior);
+    expect(look(p.resolver, term(6), 'p').appearance.body.color).toBe('#33aa55');
+    const locked = make({ users: { p: coloured(T('ruby-classic')) }, worldDefault: 'verdant', lock: true, playerColor: true });
+    expect(look(locked.resolver, term(20), 'p').appearance.body.color).toBe('#33aa55');
+    const actors = { a: { flags: { dicer: { appearance: T('obsidian') } } } };
+    const act = make({ users: { p: coloured(undefined) }, actors, playerColor: true });
+    const t = term(20, { options: { dsnActorId: 'a' } });
+    expect(look(act.resolver, t, 'p').appearance.body.color).toBe('#33aa55');
+  });
+  test('on: a roll-named appearance or colorset and a flavor colorset keep their own colour', () => {
+    const { resolver } = make({ users: { p: coloured(undefined) }, playerColor: true });
+    expect(look(resolver, term(20, { options: { colorset: 'fire' } }), 'p').appearance).toEqual(fire);
+    expect(look(resolver, term(20, { flavor: 'fire' }), 'p').appearance).toEqual(fire);
+    const own = { appearance: { body: { type: 'opaque', color: '#123456' } } };
+    expect(look(resolver, term(20, { options: own }), 'p').appearance.body.color).toBe('#123456');
+  });
+  test('on: a damage theme keeps its colour', () => {
+    const registry = createRegistry({ warn: () => {} });
+    const resolver = createLookResolver({
+      registry,
+      getUser: () => coloured(undefined),
+      damageThemeFor: () => () => ({ appearance: fire }),
+      getPlayerColorDice: () => true,
+    });
+    expect(resolver.decorate(null, {}, 'p')(term(20), RES, 0).appearance).toEqual(fire);
+  });
+  test('on: a user without a readable colour keeps the look', () => {
+    for (const u of [user(undefined), coloured(undefined, 'red'), coloured(undefined, '')]) {
+      const { resolver } = make({ users: { p: u }, playerColor: true });
+      expect(look(resolver, term(20), 'p').appearance).toEqual(DEFAULT_APPEARANCE);
+    }
   });
 });

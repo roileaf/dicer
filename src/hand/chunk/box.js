@@ -151,7 +151,7 @@ function boxHand(box) {
       roll.dice.forEach((die, i) => {
         const s = die.key ? byKey.get(die.key) : specs?.[i];
         if (!s || die.ghost) return;
-        // As DiceBox #makeDie: a d100 plays its fx once, on its ones die.
+        // As DiceBox _makeDie: a d100 plays its fx once, on its ones die.
         if (s.variant !== 'd100tens' && s.fx?.length) die.fx = s.fx;
         die.damageType = s.damageType ?? die.damageType;
         if (s.trail != null) die.trail = s.trail | 0; // trail 2 lets a natural 20 burst

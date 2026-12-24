@@ -35,6 +35,7 @@ import {
   planSave,
   canUpdate,
   createPreviewScheduler,
+  TRAIL_CHOICES,
 } from '../../src/ui/appearance-form.js';
 
 vi.mock('../../src/themes/thumbnailer.js', () => ({ createThumbnailer: vi.fn() }));
@@ -756,6 +757,25 @@ describe('the appearance editor', () => {
     await app.close();
   });
 
+  it('an edit compiles the working look on the table once edits pause (its own renderer warms nothing there)', async () => {
+    const _warmLook = vi.fn(async () => {});
+    globalThis.game.dice3d._warmLook = _warmLook;
+    const app = await open({ base: { id: 't', name: 'T', appearance: metal, perType: {}, rules: [] } });
+    _warmLook.mockClear();
+    await click(app, '[data-field="numbers.fill"][data-value="silver"]');
+    expect(_warmLook).not.toHaveBeenCalled(); // not on every keystroke
+    await vi.waitFor(() => expect(_warmLook).toHaveBeenCalled(), { timeout: 3000 });
+    const [theme, opts] = _warmLook.mock.calls.at(-1);
+    expect(theme.appearance.numbers.fill).toBe('silver');
+    expect(opts).toEqual({ idle: true }); // skipped while dice roll
+    await click(app, '[data-field="numbers.critIcon"][data-value="crown"]');
+    await app.close(); // a pending warm-up is dropped with the window
+    const calls = _warmLook.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 900));
+    expect(_warmLook).toHaveBeenCalledTimes(calls);
+    delete globalThis.game.dice3d._warmLook;
+  });
+
   it('the Throw button throws the working look (appearance + perType as edited) on the table', async () => {
     const _throwLook = vi.fn(async () => {});
     globalThis.game.dice3d._throwLook = _throwLook;
@@ -1317,6 +1337,7 @@ describe('lang/en.json', () => {
       'BodyImage.ModeHint.': ['wrap', 'face'],
       'Edge.': ['sharp', 'crisp', 'soft', 'round', 'veryRound'],
       'Strip.': ['body', 'paint', 'metal', 'glow'],
+      'Trail.': TRAIL_CHOICES,
 
     });
     expect(keys.length).toBeGreaterThan(30);
@@ -1436,5 +1457,27 @@ describe('number size and weight in the form', () => {
     expect(hbs).toMatch(/<input type="range" name="numbers\.weight" min="-1" max="1" step="0\.05" value="\{\{form\.numbers\.weight\}\}">/);
     expect(hbs).toContain('<output data-for="numbers.size">{{pct.size}}</output>');
     expect(hbs).toContain('<output data-for="numbers.weight">{{pct.weight}}</output>');
+  });
+});
+
+describe('the look own light and trail in the form', () => {
+  it('round-trips a look trail (with colours), its material hook and its light switch', () => {
+    const a = normalizeAppearance({ ...resinNebula, trail: { element: 'frost', colors: ['#112233', '#445566'] }, material: 'addon-x', light: false });
+    expect(a).toMatchObject({ light: false, material: 'addon-x', trail: { element: 'frost' } });
+    expect(appearanceFromForm(formFromAppearance(a))).toEqual(a);
+  });
+  it('a look without them stays without them; light on is not stored', () => {
+    const a = normalizeAppearance(resinNebula);
+    const f = formFromAppearance(a);
+    expect(f.fx).toEqual({ light: true, trail: 'auto', trailColors: null });
+    expect(appearanceFromForm(f)).toEqual(a);
+    expect(a).not.toHaveProperty('light');
+  });
+  it('picking a trail stores it, auto removes it, and a new element drops the old colours', () => {
+    const start = formFromAppearance(normalizeAppearance({ trail: { element: 'fire', colors: ['#111111', '#222222'] } }));
+    const none = appearanceFromForm(setField(start, 'fx.trail', 'none'));
+    expect(none.trail).toEqual({ element: 'none' });
+    expect(appearanceFromForm(setField(start, 'fx.trail', 'auto'))).not.toHaveProperty('trail');
+    expect(appearanceFromForm(setField(start, 'fx.light', false)).light).toBe(false);
   });
 });

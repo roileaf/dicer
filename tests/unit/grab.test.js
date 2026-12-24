@@ -220,7 +220,7 @@ describe('hit-testing', () => {
 
   test('a crit scene holding a die keeps its roll from fading until the scene lets it linger again', async () => {
     const { box, roll } = await landed();
-    roll.scenes = 1; // as borrowDie does, before DiceBox's #land arms the timer
+    roll.scenes = 1; // as borrowDie does, before DiceBox's _land arms the timer
     box._linger(roll);
     vi.advanceTimersByTime(LINGER * 3);
     expect(roll.phase).toBe('lingering');

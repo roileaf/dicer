@@ -5,6 +5,7 @@ import { petFor } from '../pet/pet-for.js';
 import { HIDE, pinCard, refreshCard, matchesIn, hiddenIn, isSelector } from './chat-hiding.js';
 import { HAND_REPLAY_WAIT_MS } from '../hand/gate-hand.js';
 import { filtered } from './roll-filters.js';
+import { withInlineRolls } from './inline-rolls.js';
 
 /**
  * The longest one rollOrder group may take to land, measured from that group's start (each
@@ -133,6 +134,7 @@ export function createMessageGate({
   hand = null,
   onStarted = () => {},
   join,
+  parseRoll,
 }) {
   /** message id -> {blind, ghostAll, secretAll, count} of its last RollStart (count: rolls covered). */
   const starts = new Map();
@@ -199,9 +201,19 @@ export function createMessageGate({
     }
   }
 
+  // A roll's result shown inside another card (dnd5e usage card summaries, request cards) is
+  // hidden while it flies, however often that card re-renders: one rule per animating message.
+  const nested = new Set();
+  let nestEl;
+  const idSel = (id) => `[data-message-id="${String(id).replace(/["\\]/g, '\\$&')}"]`;
+  function nestRules() {
+    if (!documentRef?.head) return;
+    nestEl ??= documentRef.head.appendChild(documentRef.createElement('style'));
+    nestEl.textContent = [...nested].map((id) => `.chat-message:not(${idSel(id)}) ${idSel(id)}{display:none!important}`).join('');
+  }
+
   function elementsFor(id) {
-    const safe = String(id).replace(/["\\]/g, '\\$&');
-    const found = documentRef?.querySelectorAll?.(`[data-message-id="${safe}"]`);
+    const found = documentRef?.querySelectorAll?.(idSel(id));
     return found ? [...found] : [];
   }
 
@@ -380,6 +392,8 @@ export function createMessageGate({
     const companionIds = [...entry.companions.keys()];
     for (const companionId of companionIds) companionOf.delete(companionId);
     if (entry.hide) {
+      nested.delete(id);
+      nestRules();
       const scrollAfter = scroll && shouldScroll(entry);
       showElements(id, entry.elements);
       // Companions are released with their target, before RollComplete names them.
@@ -510,6 +524,7 @@ export function createMessageGate({
           let opts = area ? (total > specs.length ? { area, capacityDice: total } : { area }) : null;
           const pet = petOf(message, groups[i].views[j]);
           if (pet) opts = { ...opts, pet };
+          if (message.author?.id && message.author.id === currentUserId()) opts = { ...opts, mine: true }; // diceAboveWindows 'mine' lifts this user's own dice
           const cast = (s = specs, o = opts) => {
             if (arm) {
               arm = false;
@@ -605,7 +620,11 @@ export function createMessageGate({
         t0,
       };
       animating.set(id, entry);
-      if (hide) for (const el of elementsFor(id)) hideIn(entry, el, entry.selector);
+      if (hide) {
+        for (const el of elementsFor(id)) hideIn(entry, el, entry.selector);
+        nested.add(id);
+        nestRules();
+      }
       entry.timer = setTimeoutFn(() => reveal(id), WATCHDOG_MS);
 
       hooks.callAll('diceSoNiceMessageProcessed', id, { willTrigger3DRoll: true });
@@ -678,7 +697,7 @@ export function createMessageGate({
       console.error('dicer: chat message gate failed', err);
     }
     if (animating.has(id)) return; // a duplicate create: PreProcess fired already
-    animate(message, 0, null);
+    animate(withInlineRolls(message, parseRoll), 0, null);
   }
 
   /**
@@ -772,7 +791,14 @@ export function createMessageGate({
     firstFrames,
     /** Debug only: the view kinds of the last messages, by id (never values). */
     recentViews: () => Object.fromEntries([...viewLog].map(([id, v]) => [id, v.slice()])),
-    waitFor: (id) => animating.get(id)?.promise ?? Promise.resolve(true),
+    /**
+     * Looked up once the running hook dispatch ends: a createChatMessage listener that ran
+     * before the gate's still waits for its throw.
+     */
+    waitFor: async (id) => {
+      await 0;
+      return animating.get(id)?.promise ?? true;
+    },
     get disabled() {
       return disabled;
     },

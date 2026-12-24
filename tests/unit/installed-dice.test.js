@@ -136,7 +136,8 @@ test("a pick made as dice only runs a module that does more than add dice: its D
   const pack = `Hooks.once('init', () => globalThis.__dicerOther('init'));
 Hooks.on('ready', () => { game.settings.register('pack', 'x', {}); globalThis.__dicerOther('ready'); });
 ${DICE_SET}`;
-  const api = { addSystem: vi.fn(), addDicePreset: vi.fn() };
+  const mocks = { addSystem: vi.fn(), addDicePreset: vi.fn() };
+  const api = { ...mocks };
   const warn = vi.fn();
   const files = { 'modules/pack/dist/index.js': pack, 'modules/esm/index.js': `import x from './y.js';\n${pack}` };
   const list = [
@@ -148,8 +149,8 @@ ${DICE_SET}`;
   } finally {
     delete globalThis.__dicerOther;
   }
-  expect(api.addSystem).toHaveBeenCalledTimes(1);
-  expect(api.addDicePreset).toHaveBeenCalledTimes(1);
+  expect(mocks.addSystem).toHaveBeenCalledTimes(1);
+  expect(mocks.addDicePreset).toHaveBeenCalledTimes(1);
   expect(other).not.toHaveBeenCalled();
   expect(warn).toHaveBeenCalledTimes(1); // esm
 });
@@ -221,4 +222,82 @@ test('once Ember Lunar Dice are loaded the look resolver can ask the moon (regis
   expect(setRules.moonSet('trs-marble')).toBe(false);
   resetLoaded();
   expect(setRules.moonSet).toBeUndefined();
+});
+
+test("a dice-only pick whose Dice So Nice hooks sit inside its start hooks: those run, in order, and its dice load", async () => {
+  const seen = [];
+  globalThis.__dicerSeen = seen;
+  const pack = `Hooks.once('ready', () => {
+  globalThis.__dicerSeen.push('ready:' + game.modules.get('dice-so-nice').active);
+  ${DICE_SET}
+});
+Hooks.once('setup', () => globalThis.__dicerSeen.push('setup'));
+Hooks.once('init', () => globalThis.__dicerSeen.push('init'));
+Hooks.on('renderChatMessage', () => globalThis.__dicerSeen.push('chat'));`;
+  const mocks = { addSystem: vi.fn(), addDicePreset: vi.fn() };
+  const api = { ...mocks };
+  const warn = vi.fn();
+  const modules = new Map([['dice-so-nice', { id: 'dice-so-nice', active: false }]]);
+  const saved = globalThis.game;
+  globalThis.game = { modules };
+  const list = [{ id: 'pack', title: 'Pack', scripts: ['modules/pack/index.js'], diceOnly: true }];
+  try {
+    expect(await loadInstalledDice(list, { api, fetchText: async () => pack, isActive: () => false, warn, modules })).toEqual(['pack']);
+  } finally {
+    delete globalThis.__dicerSeen;
+    globalThis.game = saved;
+  }
+  expect(seen).toEqual(['init', 'setup', 'ready:true']);
+  expect(mocks.addSystem).toHaveBeenCalledTimes(1);
+  expect(mocks.addDicePreset).toHaveBeenCalledTimes(1);
+  expect(modules.get('dice-so-nice').active).toBe(false);
+  expect(warn).not.toHaveBeenCalled();
+});
+
+test("a dice-only pick that adds its Dice So Nice hooks after awaiting imports (the SF2e playtest pack) gets its dice loaded", async () => {
+  const pack = `console.log('loaded');
+(async () => {
+  let { DiceSFX } = await import("/modules/dice-so-nice/api.js"), { Color } = await import(
+    "./libs/colour.js"
+  );
+  class Hologram extends DiceSFX {}
+  Hooks.once("diceSoNiceReady", (e) => {
+    e.addSystem({ id: "pack", name: "Pack" }, "default"), e.addDicePreset({ type: "d20", system: "pack", colour: new Color() }), e.addSFXMode(Hologram);
+  }), Hooks.on("diceSoNiceOnMaterialReady", () => {});
+})();
+Hooks.once("init", () => { throw new Error('never runs'); });`;
+  const urls = [];
+  const esmodule = vi.fn(async (url) => {
+    urls.push(url);
+    await new Promise((r) => setTimeout(r, 5));
+    return url.endsWith('api.js') ? { DiceSFX: class {} } : { Color: class {} };
+  });
+  const mocks = { addSystem: vi.fn(), addDicePreset: vi.fn(), addSFXMode: vi.fn() };
+  const api = { ...mocks };
+  const warn = vi.fn();
+  const list = [{ id: 'pack', title: 'Pack', scripts: ['modules/pack/dist/index.js'], diceOnly: true }];
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    expect(await loadInstalledDice(list, { api, fetchText: async () => pack, isActive: () => false, warn, esmodule, route: (p) => `/${p}` })).toEqual(['pack']);
+  } finally {
+    log.mockRestore();
+  }
+  expect(urls).toEqual(['/modules/dice-so-nice/api.js', '/modules/pack/dist/libs/colour.js']);
+  expect(mocks.addSystem).toHaveBeenCalledTimes(1);
+  expect(mocks.addDicePreset).toHaveBeenCalledTimes(1);
+  expect(mocks.addSFXMode).toHaveBeenCalledTimes(1);
+  expect(warn).not.toHaveBeenCalled();
+});
+
+test("a dice-only pick that registers no Dice So Nice hooks even from its start hooks loads no dice, and says so", async () => {
+  const pack = `Hooks.once('ready', () => { Hooks.on('renderChatMessage', () => {}); });
+${DICE_SET.replace('diceSoNiceReady', 'someOtherHook')}`;
+  const mocks = { addSystem: vi.fn(), addDicePreset: vi.fn() };
+  const api = { ...mocks };
+  const warn = vi.fn();
+  const list = [{ id: 'pack', title: 'Pack', scripts: ['modules/pack/index.js'], diceOnly: true }];
+  expect(await loadInstalledDice(list, { api, fetchText: async () => `${pack}\n// diceSoNiceReady`, isActive: () => false, warn })).toEqual([]);
+  expect(mocks.addSystem).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(String(warn.mock.calls[0][0])).toContain('Pack');
 });

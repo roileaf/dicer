@@ -357,6 +357,8 @@ export function createRegistry({
       bad('addSFXTrigger', 'expected (id: string, name, results)');
       return;
     }
+    // a result may be {id, name} (Daggerheart's "hope"): rules and the editor match its id
+    if (Array.isArray(results)) results = results.map((r) => (isObj(r) ? r.id : r));
     sfxTriggers.set(id, { id, name, results });
     changed();
   }

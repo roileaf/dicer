@@ -60,6 +60,24 @@ body.dicer-hand-open :is(.application, .window-app) {
   cursor: auto;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
+.dicer-hand-overlay .dicer-hand-bonus {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(15, 15, 20, 0.82);
+  color: #ffd54a;
+  font-size: 22px;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.dicer-hand-overlay.dicer-hand-grabbing .dicer-hand-bonus {
+  opacity: 0;
+}
 .dicer-hand-overlay .dicer-hand-label {
   font-weight: bold;
 }

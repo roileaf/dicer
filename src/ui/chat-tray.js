@@ -20,7 +20,15 @@ import {
   formulaFromCounts,
   coreMode,
   stepCount,
+  trayFor,
+  chatFormula,
+  toggleAdv,
+  readPrefs,
+  PREFS_FLAG,
 } from '../hand/chunk/tray-dice.js';
+
+export { trayProfile, PREFS_FLAG, readPrefs, trayFor, chatFormula, toggleAdv } from '../hand/chunk/tray-dice.js';
+const helperNow = () => trayFor().helper;
 import { handAllowed, handDeps } from '../hand/shell.js';
 import { BUILTIN_THEMES, DIE_TYPES } from '../themes/themes.js';
 import { activeOtherTrays, OTHER_TRAYS } from './other-trays.js';
@@ -84,98 +92,6 @@ const fmt = (key, data) => {
   return f ? f.call(globalThis.game.i18n, key, data) : key;
 };
 
-const STANDARD = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'];
-/**
- * Each system's pair of roll helpers (labels: lang DICER.ChatTray.<up|down>, tooltips <upHint|downHint>),
- * offered on its main die `die`:
- * - keep: two of `die`, keep the highest (up) or lowest (down);
- * - add: `term` added (up) or subtracted (down) at the end of the formula;
- * - duality: Daggerheart's advantage state, given to the system's own Duality roll (rollDuality);
- *   without that API it acts as add (`term`).
- */
-const HELPERS = {
-  adv: { kind: 'keep', die: 'd20', up: 'Adv', down: 'Dis', upHint: 'AdvHint', downHint: 'DisHint' },
-  // PF2e: roll twice, use the higher / lower
-  fortune: { kind: 'keep', die: 'd20', up: 'Fortune', down: 'Misfortune', upHint: 'FortuneHint', downHint: 'MisfortuneHint' },
-  // Daggerheart: an advantage die (d6) added to, or a disadvantage die taken from, the duality roll
-  hope: { kind: 'duality', die: 'd12', term: '1d6', up: 'Adv', down: 'Dis', upHint: 'AdvD6Hint', downHint: 'DisD6Hint' },
-  // Draw Steel: an edge is +2 and a bane -2 on the power roll (double ones move the tier instead)
-  edge: { kind: 'add', die: 'd10', term: '2', up: 'Edge', down: 'Bane', upHint: 'EdgeHint', downHint: 'BaneHint' },
-};
-/**
- * Per world system (game.system.id): the dice the tray shows (default STANDARD) and its helper
- * pair (default none). A system not listed gets the standard dice and no pair: a helper the rules
- * do not have is worse than none.
- */
-const PROFILES = {
-  dnd5e: { helper: 'adv' },
-  sw5e: { helper: 'adv' },
-  a5e: { helper: 'adv' },
-  'black-flag': { helper: 'adv' },
-  // flat: one-click flat checks at these DCs (concealed 5, hidden 11)
-  pf2e: { helper: 'fortune', flat: [5, 11] },
-  sf2e: { helper: 'fortune', flat: [5, 11] },
-  daggerheart: { dice: ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'], helper: 'hope' },
-  'draw-steel': { dice: ['d10', 'd6'], helper: 'edge' },
-  swade: { dice: ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'] },
-  'cyberpunk-red-core': { dice: ['d6', 'd10'] },
-  CoC7: { dice: ['d4', 'd6', 'd8', 'd10', 'd20', 'd100'] },
-  'fate-core-official': { dice: ['dF'] },
-  ModularFate: { dice: ['dF'] },
-};
-
-/** The tray for system `id`: {dice: tray die keys, helper: a HELPERS entry | null, flat: flat check DCs}. */
-export function trayProfile(id = globalThis.game?.system?.id) {
-  const p = Object.hasOwn(PROFILES, id) ? PROFILES[id] : {};
-  return {
-    dice: (p.dice ?? STANDARD).filter((k) => TRAY_DICE.includes(k)),
-    helper: HELPERS[p.helper] ?? null,
-    flat: p.flat ?? [],
-  };
-}
-
-/** The user flag (dicer.chatTray) holding each user's own tray choices; follows them to any device. */
-export const PREFS_FLAG = 'chatTray';
-
-/**
- * `user`'s own tray choices, validated (a flag is data any script may write): {dice?: tray die keys
- * in tray order, at least one; helper?: false; modifier?: false}. Absent: the system's tray.
- */
-export function readPrefs(user = globalThis.game?.user) {
-  let raw;
-  try {
-    raw = user?.getFlag?.('dicer', PREFS_FLAG) ?? user?.flags?.dicer?.[PREFS_FLAG];
-  } catch {
-    raw = null;
-  }
-  const out = {};
-  if (!raw || typeof raw !== 'object') return out;
-  if (Array.isArray(raw.dice)) {
-    const dice = TRAY_DICE.filter((k) => raw.dice.includes(k));
-    if (dice.length) out.dice = dice;
-  }
-  if (raw.helper === false) out.helper = false;
-  if (raw.modifier === false) out.modifier = false;
-  if (raw.flat === false) out.flat = false;
-  return out;
-}
-
-/**
- * The tray as this user sees it: the system profile with their own choices on top. {dice, helper
- * (null: hidden or none), modifier: shown, systemHelper: the system's pair, hidden or not, flat:
- * the flat check DCs shown, systemFlat: the system's}.
- */
-export function trayFor(prefs = readPrefs(), profile = trayProfile()) {
-  return {
-    dice: prefs.dice ?? profile.dice,
-    helper: prefs.helper === false ? null : profile.helper,
-    modifier: prefs.modifier !== false,
-    systemHelper: profile.helper,
-    flat: prefs.flat === false ? [] : profile.flat,
-    systemFlat: profile.flat,
-  };
-}
-
 /**
  * A flat check at `dc`: 1d20, or with the d20 helper on the higher (fortune, adv 1) or lower
  * (misfortune, -1) of two. A success is the total at or above the DC.
@@ -211,40 +127,6 @@ export function flatFlavor(dc, degree) {
     `<span class="${name}">${loc(DEGREE_LABELS[degree])}</span></div></div>`
   );
 }
-const helperNow = () => trayFor().helper;
-
-/**
- * The dock's formula: the tray's, with the system helper on (adv 1) or its opposite (-1): a keep
- * helper keeps the highest / lowest of its die (two at least), an add helper adds / subtracts its term.
- */
-export function chatFormula({ counts = {}, modifier = 0, adv = 0 } = {}, helper = helperNow()) {
-  if (!adv || !helper) return formulaFromCounts(counts, modifier);
-  if (helper.kind === 'add' || helper.kind === 'duality') {
-    const f = formulaFromCounts(counts, modifier);
-    return f && `${f} ${adv > 0 ? '+' : '-'} ${helper.term}`;
-  }
-  const c = { ...counts };
-  const { die } = helper;
-  if (countOf(c[die]) === 1) c[die] = 2;
-  const term = new RegExp(String.raw`\b(\d+)${die}(?!\d)`);
-  return formulaFromCounts(c, modifier).replace(term, `$1${die}${adv > 0 ? 'kh' : 'kl'}`);
-}
-
-/**
- * `state` with the helper (dir 1) or its opposite (-1) toggled. A keep helper switched on raises its
- * die to two, switched off drops a pair back to one. A new object.
- */
-export function toggleAdv(state, dir, helper = helperNow()) {
-  const adv = state.adv === dir ? 0 : dir;
-  if (helper?.kind !== 'keep') return { ...state, adv };
-  const { die } = helper;
-  const n = countOf(state.counts?.[die]);
-  let m = n;
-  if (adv && n < 2) m = 2;
-  else if (!adv && n === 2) m = 1;
-  return { ...state, adv, counts: { ...state.counts, [die]: m } };
-}
-
 /**
  * Daggerheart's own Duality roll pipeline (the one its [[/dr]] button uses): MoveContext builds the
  * roll config, DualityRoll.build opens the system's roll dialog, rolls Hope and Fear and posts the
@@ -269,12 +151,14 @@ export function isDuality(st, helper = helperNow()) {
 /**
  * Rolls Daggerheart's Duality roll with the tray's advantage (-1, 0, 1: the system's advantage
  * states). The tray modifier is not carried: the system's dialog adds traits and experiences.
- * True once handed to the system.
+ * `quick` skips that dialog (the system's shift-click). True once handed to the system.
  */
-export async function rollDuality(adv = 0) {
+export async function rollDuality(adv = 0, quick = false) {
   const api = dualityApi();
   if (!api) return false;
   const config = await api.Move.build({
+    title: loc('DICER.ChatTray.Duality'),
+    ...(quick ? { event: { shiftKey: true } } : {}),
     roll: { type: 'trait', trait: null, difficulty: undefined, advantage: adv || undefined },
     skips: { resources: false, triggers: false },
   });
@@ -457,8 +341,18 @@ function build() {
       h('span', { class: 'dicer-chat-tray-name', text: loc('DICER.ChatTray.Flat') }),
     ]),
   );
+  // Daggerheart: one click opens the system's Duality roll (Hope and Fear), with the tray's advantage.
+  const duo =
+    keep?.kind === 'duality' && dualityApi()
+      ? [
+          h('button', tip({ type: 'button', class: 'dicer-chat-tray-flat dicer-chat-tray-duality', 'data-act': 'duality' }, loc('DICER.ChatTray.DualityTileHint')), [
+            h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', html: DIE_SHAPES.d12 }),
+            h('span', { class: 'dicer-chat-tray-name', text: loc('DICER.ChatTray.DualityTile') }),
+          ]),
+        ]
+      : [];
   return h('section', { class: 'dicer-chat-tray', 'aria-label': loc('DICER.ChatTray.Label') }, [
-    h('div', { class: 'dicer-chat-tray-dice' }, [...dice, ...flats]),
+    h('div', { class: 'dicer-chat-tray-dice' }, [...dice, ...flats, ...duo]),
     bar,
   ]);
 }
@@ -509,20 +403,25 @@ function tint() {
 const modeOf = () => coreMode();
 const clear = () => (state = { ...state, counts: {}, modifier: 0, adv: 0 });
 
+/**
+ * The Duality tile (quick: rolled at once) or Roll with a duality selection (the system's dialog):
+ * the system's roll with the tray's advantage.
+ */
+async function duality(quick = false) {
+  const adv = state.adv;
+  clear();
+  paint();
+  try {
+    await rollDuality(adv, quick);
+  } catch (err) {
+    console.warn('dicer: the chat dice tray could not roll duality', err);
+    globalThis.ui?.notifications?.warn(loc('DICER.Tray.Failed'));
+  }
+}
+
 /** Posts the formula as a normal Foundry roll (Dicer animates it as any roll). */
 async function roll() {
-  if (isDuality(state)) {
-    const adv = state.adv;
-    clear();
-    paint();
-    try {
-      if (await rollDuality(adv)) return;
-    } catch (err) {
-      console.warn('dicer: the chat dice tray could not roll duality', err);
-      globalThis.ui?.notifications?.warn(loc('DICER.Tray.Failed'));
-    }
-    return;
-  }
+  if (isDuality(state)) return duality();
   const formula = chatFormula(state);
   if (!formulaFromCounts(state.counts, 0)) return;
   const mode = modeOf();
@@ -848,6 +747,7 @@ function rebuild() {
   dockEl = fresh;
   tint();
   paint();
+  announce();
   if (open) openPanel(open);
 }
 
@@ -928,6 +828,7 @@ function wire(root) {
       }
     } else if (t.dataset.act === 'clear') clear();
     else if (t.dataset.act === 'roll') return void roll();
+    else if (t.dataset.act === 'duality') return void duality(true);
     else if (t.dataset.flat) return void rollFlat(Number(t.dataset.flat));
     else return;
     paint();
@@ -1051,6 +952,7 @@ export function dock(els, loadHand) {
     if (anchor.nextElementSibling !== dockEl) anchor.after(dockEl);
     tint();
     paint();
+    announce();
     return dockEl;
   } catch (err) {
     console.warn('dicer: cannot dock the chat dice tray', err);
@@ -1062,4 +964,10 @@ function undock() {
   closeMenu();
   closePrefs();
   dockEl?.remove();
+  announce();
+}
+
+/** Tells other parts of Dicer (the typed-in dice button) that the dock is shown (its element) or not (null). */
+function announce() {
+  globalThis.Hooks?.callAll?.('dicerChatTray', dockEl?.isConnected ? dockEl : null);
 }

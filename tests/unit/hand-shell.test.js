@@ -273,6 +273,33 @@ describe('syncDiceConfiguration', async () => {
     });
   });
 
+  test('required leaves typed-in dice alone while Type in my dice results is on', async () => {
+    const store = { ...on, handRolls: 'off', handRollsRequired: true, manualEntry: true, handRollStash: {} };
+    const manual = Object.fromEntries([...HAND_DICE, 'default'].map((k) => [k, 'manual']));
+    let core = { ...manual };
+    const sync = () =>
+      syncDiceConfiguration({
+        getSetting: (k) => store[k],
+        user: { role: 1 },
+        getCore: () => core,
+        setCore: (v) => (core = v),
+        setSetting: (k, v) => (store[k] = v),
+      });
+    await sync();
+    expect(core).toEqual(manual);
+    expect(store.handRollStash).toEqual({});
+    const mapped = [...HAND_DICE, 'default'].filter((k) => k !== 'default');
+    core = { ...Object.fromEntries(mapped.map((k) => [k, 'dicer'])), default: 'manual' };
+    store.handRollStash = Object.fromEntries(mapped.map((k) => [k, 'manual']));
+    store.handRollMapped = mapped;
+    await sync();
+    expect(core).toEqual(manual);
+    expect(store.handRollStash).toEqual({});
+    store.manualEntry = false;
+    await sync();
+    expect(core).toMatchObject({ d20: 'dicer', d6: 'dicer', default: 'manual' });
+  });
+
   test('a failed stash write rejects before the configuration is written (nothing lost)', async () => {
     const setCore = vi.fn();
     const store = { ...on, handRollTypes: ['d20'], handRollsRequired: true, handRollStash: {} };

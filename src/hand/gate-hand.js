@@ -52,6 +52,15 @@ export const physicalOf = (roll) => [...new Set((roll?.dice ?? []).filter(isPhys
 /** Every die of `roll` was rolled on physical dice (physicalDice 'skip' does not throw it again). */
 export const allPhysical = (roll) => !!roll?.dice?.length && roll.dice.every(isPhysical);
 
+/** This viewer turned the chat card marks off (an unregistered setting: on). */
+const marksOff = () => {
+  try {
+    return game.settings.get('dicer', 'chatMarks') === false;
+  } catch {
+    return false;
+  }
+};
+
 /** Prepends a `kind` mark (once) with note `tip` to a card header. */
 function addMark(at, kind, icon, tip) {
   if (!tip || at.querySelector(`.dicer-card-${kind}`)) return;
@@ -65,9 +74,11 @@ function addMark(at, kind, icon, tip) {
 /**
  * renderChatMessageHTML (every viewer): one hand mark in the card's header, its notes joined; and
  * one physical dice mark naming the methods, unless this viewer's physicalDice is 'animate'.
+ * None at all when this viewer turned chatMarks off (a chat theme the icons crowd).
  */
 export function markCard(message, html) {
   try {
+    if (marksOff()) return;
     const at = html.querySelector('.message-metadata');
     const tips = message.rolls.map(markFor).filter(Boolean);
     // the atom when every roll in the message was decided by physics, else the hand

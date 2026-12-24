@@ -19,7 +19,7 @@ const rows = [
   ['fire', { type: 'resin', color: '#3a0f06', color2: '#140402', roughness: 0.05 },
     { type: 'liquid', colors: ['#ff4a12', '#ffb347'], density: 0.75 },
     { fill: 'gold', color: '#ffb060', depth: 0.5 }, { color: '#ff7a1a', intensity: 0.8 },
-    'glass', { id: 'embers' }, 'crackle'],
+    'glass', { id: 'embers' }, 'blaze'],
   ['cold', { type: 'resin', color: '#cfeaf7', color2: '#8cc7e6', roughness: 0.02 },
     { type: 'glitter', colors: ['#ffffff', '#bfe6ff'], density: 0.5 },
     { fill: 'silver', color: '#17405c', depth: 0.5 }, null,
@@ -31,7 +31,7 @@ const rows = [
   ['electricity', { type: 'resin', color: '#14125a', color2: '#05052a', roughness: 0.04 },
     { type: 'nebula', colors: ['#4d6bff', '#b066ff'], density: 0.7 },
     { fill: 'silver', color: '#e8ecff', depth: 0.5 }, { color: '#7aa2ff', intensity: 0.9 },
-    'glass', { id: 'lightning' }, 'zap'],
+    'glass', { id: 'lightning' }, 'bolt'],
   ['sonic', { type: 'pearl', color: '#f3e6b8', color2: '#d9c27a', roughness: 0.25 },
     null, { fill: 'enamel', color: '#3a2d0a', depth: 0.5 }, null,
     'plastic', { id: 'shockwave' }, 'ring'],
@@ -62,7 +62,7 @@ const rows = [
   // PF2e precision (Sneak Attack): bloody black marble, sharp edges, a crystal d4
   ['precision', { type: 'marble', color: '#000000', color2: '#e31c1c' },
     null, { fill: 'glow', color: '#ffffff' }, { intensity: 0.1 },
-    'stone', null, 'thud', { edges: { radius: 0 }, shapes: { d4: 'crystal' } }],
+    'stone', null, 'tick', { edges: { radius: 0 }, shapes: { d4: 'crystal' } }],
   ['physical', { type: 'metal', color: '#9aa3ad', color2: '#4a5057', finish: 'antique', roughness: 0.4 },
     null, { fill: 'enamel', color: '#101215', depth: 0.6 }, null, 'metal', null, 'knock'],
 ];
@@ -120,6 +120,10 @@ const withElemental = (theme) => {
   return elementals.get(theme.id);
 };
 
+// The physical theme lands with each type's own sound: a slash hacks, a pierce skewers, a blow punches.
+const PHYSICAL = { __proto__: null, slashing: 'hack', piercing: 'skewer', bludgeoning: 'punch' };
+const physicals = {};
+
 /**
  * @param {string} [opts.dieType] the die type, for a theme's per-type look
  * @param {{worldThemes?: object[], userThemes?: object[]}} [opts.themes] non-built-in themes
@@ -139,7 +143,11 @@ export function resolveDamageTheme(
   const fromViewer = isPlainObject(userOverrides) && level === userOverrides;
   const value = level[type];
   if (value === 'none') return null;
-  if (Object.hasOwn(DAMAGE_THEMES, value)) return elemental ? withElemental(DAMAGE_THEMES[value]) : DAMAGE_THEMES[value];
+  if (Object.hasOwn(DAMAGE_THEMES, value)) {
+    const t = elemental ? withElemental(DAMAGE_THEMES[value]) : DAMAGE_THEMES[value];
+    const builtin = value === 'physical' && PHYSICAL[type];
+    return builtin ? (physicals[builtin] ??= Object.freeze({ ...t, landing: { effect: null, sound: { builtin } } })) : t;
+  }
   // The viewer's own themes first (their override may name one), then the roller's, then world/built-in.
   const own1 = (list) => (Array.isArray(list) ? list.find((t) => t && t.id === value) : undefined);
   const theme =

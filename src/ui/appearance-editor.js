@@ -9,6 +9,7 @@
  * stack, keeping the same preview canvas so the die keeps turning. The editor owns one thumbnailer
  * (one WebGL context) and disposes it on close.
  */
+import { createTableWarm } from './table-warm.js';
 import { DIE_TYPES, SOUND_MATERIALS, KNOWN_EFFECTS, BUILTIN_THEMES, normalizeTheme } from '../themes/themes.js';
 import { USER_SOUNDS } from '../audio/sound-names.js';
 import { LOOKS } from '../look/looks.js';
@@ -16,7 +17,7 @@ import { stripActive } from '../look/appearance.js';
 import { numbersReport } from '../look/contrast.js';
 import { getShape, labelFor } from '../core/dice-shapes.js';
 import { createThumbnailer } from '../themes/thumbnailer.js';
-import { KEEP, SOUND_FILE, celebrationPreview, formFromTheme, themeFromForm, scenesFor } from './theme-form.js';
+import { KEEP, SOUND_FILE, announceModuleThemes, celebrationPreview, formFromTheme, themeFromForm, scenesFor } from './theme-form.js';
 import { SCENE_CATALOG, SCENE_TEXT_MAX, RANDOM_SCENE } from '../effects/library/scene-catalog.js';
 import { DAMAGE_THEMES } from '../effects/damage-themes.js';
 import { BUILTIN_COLORSETS } from '../compat/colorset-map.js';
@@ -67,6 +68,7 @@ import {
   EDGE_STEPS,
   STRIP_STYLES,
   FONT_SUGGESTIONS,
+  TRAIL_CHOICES,
   formFromAppearance,
   appearanceFromForm,
   visibleSections,
@@ -267,10 +269,12 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
     this.#extras = { soundMaterial: simple.soundMaterial, nat20: simple.nat20, nat1: simple.nat1, damage: simple.damage ?? {} };
     this.#onSave = typeof onSave === 'function' ? onSave : null;
     this.#scheduler = createPreviewScheduler((theme) => this.#renderPreview(theme), { delay: 80 });
+    this.#tableWarm = createTableWarm();
     this.#clean = this.#snapshot();
   }
 
   #clean = '';
+  #tableWarm = null; // the working look compiled on the table once edits pause (table-warm.js)
 
   #snapshot() {
     return JSON.stringify([this.#name, this.#forms, this.#extras]);
@@ -355,6 +359,7 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
       critIcons: active(ICON_CHOICES, form.numbers.critIcon, 'DICER.Appearance.Icon.'),
       fumbleIcons: active(ICON_CHOICES, form.numbers.fumbleIcon, 'DICER.Appearance.Icon.'),
       strips: active(STRIP_STYLES, form.edges.strip, 'DICER.Appearance.Strip.'),
+      trails: active(TRAIL_CHOICES, form.fx?.trail ?? 'auto', 'DICER.Appearance.Trail.'),
       fontKinds: active(FONT_KINDS, form.numbers.fontKind, 'DICER.Appearance.FontKind.'),
       outlineMessage,
       fontSuggestions: FONT_SUGGESTIONS,
@@ -394,7 +399,11 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
         inside: show.inside ? loc(`DICER.Appearance.InsideType.${form.interior.type}`) + (show.extraDetails ? ` + ${loc(`DICER.Appearance.Extra.${form.interior.extra}`)}` : '') : '—',
         numbers: `${loc(`DICER.Appearance.Fill.${look.numbers.fill}`)} · ${fontLabel}`,
         edges: loc(`DICER.Appearance.Edge.${EDGE_NAMES[Math.max(0, edgeIndex)]}`) + (stripActive(look) ? ` · ${loc(`DICER.Appearance.Strip.${look.edges.strip.style}`)}` : ''),
-        glow: look.glow.intensity > 0 ? pct(look.glow.intensity) : loc('DICER.Appearance.Glow.Off'),
+        glow: [
+          look.glow.intensity > 0 ? pct(look.glow.intensity) : loc('DICER.Appearance.Glow.Off'),
+          ...(look.light === false ? [loc('DICER.Appearance.Glow.NoLight')] : []),
+          ...(look.trail ? [loc(`DICER.Appearance.Trail.${look.trail.element}`)] : []),
+        ].join(' · '),
         perType: overrideCount ? String(overrideCount) : '',
         extras: '',
         damage: (() => {
@@ -521,6 +530,8 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
   /** One debounced preview pass: the die shows the working theme. */
   #renderPreview(theme) {
     this.#preview?.update?.(theme, this.#dieType);
+    // the preview's own renderer warms nothing on the table: compile the look there for a Throw
+    this.#tableWarm?.schedule(theme);
     // Fire and forget: a slow or failing font (up to the layer's timeout) must not hold the
     // scheduler's one in-flight slot, or the preview would freeze meanwhile.
     void this.#checkFont(theme);
@@ -918,6 +929,7 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
     }
     if (plan.scope === 'world') await settings().set(MODULE, 'worldThemes', plan.list);
     else await user.setFlag(MODULE, 'themes', plan.list);
+    announceModuleThemes([plan.list.find((t) => t && t.id === plan.id)], 'saved', plan.scope);
     this.#originalId = plan.id;
     this.#base = normalizeTheme(plan.list.find((t) => t && t.id === plan.id), plan.scope, () => {}) ?? this.#base;
     this.#clean = this.#snapshot();
@@ -966,6 +978,7 @@ export class AppearanceEditor extends HandlebarsApplicationMixin(ApplicationV2) 
     if (this.#fontsHook != null) globalThis.Hooks?.off?.('dicer.fontsChanged', this.#fontsHook);
     this.#fontsHook = null;
     this.#scheduler.cancel();
+    this.#tableWarm?.cancel();
     this.#stopPreview(); // nothing keeps drawing once the editor is closed
     this.#thumbs?.dispose();
     this.#thumbs = null;

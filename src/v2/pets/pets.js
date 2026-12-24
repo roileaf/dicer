@@ -10,6 +10,7 @@ import { summarize } from '../../pet/chunk/reaction.js';
 import { KIND_FOOTPRINT, PET_HEIGHT } from '../../pet/chunk/resting.js';
 import { ENTER_MS, EXIT_MS, REACT_MS, REST_HOP_MS, THROW_MS } from '../../pet/chunk/timeline.js';
 import { readPet } from '../../pet/pet-for.js';
+import { shows } from '../../ui/pet-window.js';
 import { createWardrobe } from './wardrobe.js';
 
 const MODULE = 'dicer';
@@ -95,9 +96,18 @@ export function tiltQuaternion(yaw, tilt, out = new Quaternion()) {
   return out.premultiply(turn.invert());
 }
 
+/** Which pets this player sees. A GM can hide them for a player: that beats the player's settings. */
+export function petsShown(me, getSetting) {
+  const byGm = shows(me);
+  return {
+    own: byGm.showPets !== false && getSetting('showPets') !== false,
+    others: byGm.showOthersPets !== false && getSetting('showOthersPets') !== false,
+  };
+}
+
 export function petsToShow({ users, me, getSetting }) {
-  if (getSetting('petsAllowed') === false || getSetting('showPets') === false) return [];
-  const others = getSetting('showOthersPets') !== false;
+  const { own, others } = petsShown(me, getSetting);
+  if (getSetting('petsAllowed') === false || !own) return [];
   const list = [...users]
     .filter((u) => u.id === me?.id || (others && u.active))
     .filter((u) => readPet(u).kind !== 'none');
@@ -157,7 +167,7 @@ export function createPet({
   };
 
   function fit() {
-    tiltQuaternion(facing(spot), VIEW_TILT[setting('petView', 'top')] ?? 0, holder.quaternion);
+    tiltQuaternion(facing(spot), VIEW_TILT[setting('petView', 'angled')] ?? 0, holder.quaternion);
     const scale = Number(setting('petScale', 1));
     object.setScale?.(scale > 0 ? scale : 1);
   }
@@ -403,6 +413,9 @@ export function createPets({
     onLoaded: () => void redress(),
   });
 
+  let shown = null;
+  const shownKey = () => JSON.stringify(petsShown(getMe(), read));
+
   function redress() {
     for (const pet of pets.values()) pet.dress();
   }
@@ -435,6 +448,7 @@ export function createPets({
   function refresh() {
     const dice3d = getDice3d();
     if (!dice3d?.addTabletopObject) return;
+    shown = shownKey();
     for (const pet of pets.values()) pet.remove();
     pets.clear();
     for (const user of petsToShow({ users: getUsers(), me: getMe(), getSetting: read }))
@@ -510,6 +524,10 @@ export function createPets({
     },
     onUserChanged(user, changes) {
       if (changes?.flags?.[MODULE]?.pet === undefined && changes?.color === undefined) return;
+      if (user.id === getMe()?.id && shownKey() !== shown) {
+        refresh();
+        return;
+      }
       const pet = pets.get(user.id);
       const next = readPet(user);
       const same =
@@ -562,7 +580,7 @@ export function registerPetSettings(pets, settings = globalThis.game.settings) {
     choices: Object.fromEntries(
       Object.keys(VIEW_TILT).map((v) => [v, `DICER.Settings.petView.Choices.${v}`]),
     ),
-    default: 'top',
+    default: 'angled',
     onChange: fit,
   });
   settings.register(MODULE, 'petScale', {

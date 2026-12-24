@@ -512,6 +512,12 @@ describe('GM controls settings (P7-D4)', () => {
     expect(cfg.name).toBe('DICER.Settings.lockPlayerLooks.Name');
     expect(cfg.hint).toBe('DICER.Settings.lockPlayerLooks.Hint');
   });
+  test('playerColorDice is a world Boolean, default off, shown in the form', () => {
+    const cfg = capture().playerColorDice;
+    expect(cfg).toMatchObject({ ns: 'dicer', scope: 'world', config: true, type: Boolean, default: false });
+    expect(cfg.name).toBe('DICER.Settings.playerColorDice.Name');
+    expect(cfg.hint).toBe('DICER.Settings.playerColorDice.Hint');
+  });
   test('worldDefaultTheme and theme are kept but out of the form: the theme browser picks both', () => {
     const c = capture();
     expect(c.worldDefaultTheme).toMatchObject({ ns: 'dicer', scope: 'world', config: false, type: String, default: '' });
@@ -567,6 +573,15 @@ describe('getSetting cache', () => {
     values.sounds = false;
     registered.sounds.onChange(false);
     expect(seen).toBe(false); // the callback reads the new value, not the cached one
+  });
+
+  test('a GM-set false on this user\x27s pet flag hides pets over their own showPets / showOthersPets', () => {
+    world({ showPets: true, showOthersPets: true });
+    expect([getSetting('showPets'), getSetting('showOthersPets')]).toEqual([true, true]);
+    globalThis.game.user.flags = { dicer: { pet: { showOthersPets: false } } };
+    expect([getSetting('showPets'), getSetting('showOthersPets')]).toEqual([true, false]);
+    globalThis.game.user.flags.dicer.pet.showPets = false;
+    expect(getSetting('showPets')).toBe(false);
   });
 
   test('object values and unregistered keys are read fresh every time', () => {
@@ -772,4 +787,32 @@ describe('per-user and per-browser settings', () => {
     expect(await moveToUserSettings(settings, 'u1')).toBe(0);
     expect(settings.set).not.toHaveBeenCalled();
   });
+});
+
+test("dice-so-nice.immediatelyDisplayChatMessages answers for Dice So Nice add-ons (Monk's TokenBar), mirroring Dicer's own", () => {
+  const all = [];
+  const values = { immediatelyDisplayChatMessages: true };
+  globalThis.game = {
+    settings: { register: (ns, key, cfg) => all.push({ ns, key, cfg }), get: (ns, key) => values[key] },
+  };
+  try {
+    clearSettingCache();
+    registerSettings();
+    const dsn = all.find((r) => r.ns === 'dice-so-nice');
+    expect(dsn.key).toBe('immediatelyDisplayChatMessages');
+    expect(dsn.cfg.type).toBe(Boolean); // client scope and no config entry: Foundry's defaults
+    expect(dsn.cfg.default).toBe(true);
+    values.immediatelyDisplayChatMessages = false;
+    clearSettingCache();
+    expect(dsn.cfg.default).toBe(false);
+    globalThis.game.settings.get = () => {
+      throw new Error('not registered yet');
+    };
+    clearSettingCache();
+    expect(dsn.cfg.default).toBe(false); // Foundry reads it at registration, before Dicer's own exists
+    expect(all.filter((r) => r.ns === 'dice-so-nice')).toHaveLength(1);
+  } finally {
+    clearSettingCache();
+    delete globalThis.game;
+  }
 });

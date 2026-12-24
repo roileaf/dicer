@@ -12,7 +12,7 @@ self.onmessage = async (e) => {
   try {
     if (msg.type === MSG.INIT) {
       ready = initPhysics(wasmUrl).then(() => {
-        sim = createSim(msg.area ?? DEFAULT_AREA, msg.hulls);
+        sim = createSim(msg.area ?? DEFAULT_AREA, msg.hulls, msg.readers);
         // Pre-warm every die type (colliders, hulls, wasm paths) before announcing ready.
         prewarm(sim, [...Object.keys(msg.hulls ?? {}), 'd2']);
       });

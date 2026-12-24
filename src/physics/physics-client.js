@@ -14,10 +14,11 @@ export function createPhysicsWorker() {
 export class PhysicsClient {
   /**
    * @param {() => Worker} createWorker
-   * @param {{ hulls?: Record<string, { points: Float32Array, radius: number }>, area?: object }} [options] hulls come from
-   *   `computeHulls()` (main thread); the worker never builds geometry.
+   * @param {{ hulls?: Record<string, { points: Float32Array, radius: number }>, readers?: object, area?: object }} [options] hulls come from
+   *   `computeHulls()` (main thread); the worker never builds geometry. readers come from
+   *   `computeReaders()`: with them every throw nudges a die that rests cocked.
    */
-  constructor(createWorker, { hulls, area } = {}) {
+  constructor(createWorker, { hulls, readers, area } = {}) {
     this._worker = createWorker();
     this._isReady = false;
     this._failed = null;
@@ -37,7 +38,7 @@ export class PhysicsClient {
     };
     this._worker.onmessageerror = () =>
       this._fail(new Error('dicer: physics worker message could not be deserialized'));
-    this._worker.postMessage({ type: MSG.INIT, hulls, area });
+    this._worker.postMessage({ type: MSG.INIT, hulls, readers, area });
   }
 
   ready() {
@@ -48,7 +49,7 @@ export class PhysicsClient {
     this._send({ type: MSG.RESIZE, area });
   }
 
-  /** The face readers free throws need (computeReaders(); the lazy hand chunk sends them). */
+  /** The face readers nudges need (computeReaders(); INIT carries them, the hand chunk sends them too). */
   setReaders(readers) {
     this._send({ type: MSG.READERS, readers });
   }

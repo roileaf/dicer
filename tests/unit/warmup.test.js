@@ -209,3 +209,23 @@ describe('re-warm after a GM push (M-2 debt)', () => {
     expect(rewarm).not.toHaveBeenCalled();
   });
 });
+
+test('a module set’s face layers and models (warm.extras) are compiled after its materials, before the pass counts as warmed', async () => {
+  const { fake, renderer, box, released, onWarmed, warmUp } = setup();
+  fake.compileAsync = vi.fn(async () => {});
+  const extra = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const extras = vi.fn(async () => [extra]);
+  const warmObjects = vi.spyOn(renderer, 'warmObjects');
+  box.acquireWarmup.mockImplementationOnce(() => ({
+    materials: [new THREE.MeshBasicMaterial()],
+    geometry: new THREE.BoxGeometry(),
+    extras,
+    release: () => released.push('own'),
+  }));
+  await warmUp();
+  expect(extras).toHaveBeenCalledTimes(1);
+  expect(warmObjects).toHaveBeenCalledWith([extra]);
+  expect(released).toEqual(['own']);
+  expect(onWarmed).toHaveBeenCalledTimes(1);
+});
+

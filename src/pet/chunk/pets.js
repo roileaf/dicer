@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CREATURES, specColor, safe, PET_MODELS, MODEL_FIT } from './creatures/index.js';
 import { createModelCreature } from './model-pet.js';
+import { accessoriesFor, restFrame, undress, wear } from './accessories.js';
+import { ACCESSORIES_HOOK, PET_ACCESSORIES } from '../../api/pet-accessories.js';
 import {
   phaseAt,
   ENTER_MS,
@@ -76,8 +78,8 @@ const AREAS_HOOK = 'dicerRollAreasChanged';
 
 const FLY_PEAK = 1.2; // the dragonling's flight arc on a move (alignFor), die units
 /** Pets that fly over on a move (an arc), and those that boing over in two hops (their pose springs). */
-const FLIERS = new Set(['dragonling', 'owl', 'ghost', 'eye', 'lantern', 'imp']);
-const HOPPERS = new Set(['slime', 'frog', 'jester']);
+const FLIERS = new Set(['dragonling', 'owl', 'ghost', 'eye', 'lantern', 'imp', 'raven', 'skull', 'drone']);
+const HOPPERS = new Set(['slime', 'frog', 'jester', 'spider']);
 /**
  * The petView lean (rad): the pet tips back from its feet, away from the bottom of the screen, so
  * the top-down camera sees its face and body. Its shadow and splat stay flat on the table.
@@ -88,7 +90,7 @@ const YAW_Q = new THREE.Quaternion();
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 /** Each kind's voice, as a playback rate on the shared pet sounds (the player's pitch multiplies it). */
-const KIND_PITCH = { owl: 0.95, frog: 0.82, ghost: 1.1, mushroom: 1.2, eye: 1.12, golem: 0.7, cat: 1.15, fox: 1.1, lantern: 1.0, imp: 1.3, robot: 0.85, jester: 1.25 };
+const KIND_PITCH = { owl: 0.95, frog: 0.82, ghost: 1.1, mushroom: 1.2, eye: 1.12, golem: 0.7, cat: 1.15, fox: 1.1, lantern: 1.0, imp: 1.3, robot: 0.85, jester: 1.25, raven: 0.9, spider: 1.35, skull: 0.78, drone: 1.05 };
 // The pet's voices with takes (synth.js): voice() plays one at random, never the same one twice
 // running: its "ooh?" as its dice fly, its "mm-hm", "huh?", natural 20 cheer and natural 1 whimper.
 const takes = (name, n) => [name, ...Array.from({ length: n - 1 }, (_, i) => `${name}${i + 2}`)];
@@ -552,6 +554,7 @@ export function createPetLayer(deps) {
     for (const k of pet.rolls.keys()) keyOwner.delete(k);
     pet.rolls.clear();
     scene.remove(pet.group);
+    takeOff(pet);
     try {
       pet.creature.dispose();
     } catch {
@@ -684,16 +687,113 @@ export function createPetLayer(deps) {
         models.set(url, 'failed');
         console.warn(`Dicer | the pet model ${url} could not be loaded; the built-in pet shows`, err);
         if (disposed) return;
-        for (const pet of pets.values()) if (PET_MODELS[pet.kind] === url) pet.group.visible = true;
+        for (const pet of pets.values()) {
+          if (PET_MODELS[pet.kind] !== url) continue;
+          pet.group.visible = true;
+          pet.creature.waiting = false; // the stand-in stays: it can be dressed
+          dress(pet);
+        }
         wake();
       });
   }
+
+  // ---- what the pets wear (api.registerPetAccessory) ----
+  const wardrobe = new Map(); // url -> the parsed scene, or 'loading' / 'failed'
+  const unfit = new WeakMap(); // creature -> accessories that could not be put on it (warned once)
+  const freeTemplate = (t) =>
+    t?.traverse?.((o) => {
+      o.geometry?.dispose();
+      for (const m of [o.material].flat()) {
+        for (const v of Object.values(m ?? {})) if (v?.isTexture) v.dispose();
+        m?.dispose();
+      }
+    });
+  /** Frees the models nothing registered names any more. */
+  function freeUnnamed() {
+    const named = new Set([...PET_ACCESSORIES.values()].map((a) => a.model));
+    for (const [url, t] of wardrobe) {
+      if (t === 'loading' || named.has(url)) continue;
+      wardrobe.delete(url);
+      freeTemplate(t);
+    }
+  }
+  function loadAccessory(url) {
+    wardrobe.set(url, 'loading');
+    Promise.resolve()
+      .then(() => loadPetModel(url))
+      .then((template) => {
+        wardrobe.set(url, template);
+        if (!disposed) redress();
+      })
+      .catch((err) => {
+        wardrobe.set(url, 'failed');
+        console.warn(`Dicer | the pet accessory model ${url} could not be loaded`, err);
+      });
+  }
+  function takeOff(pet) {
+    undress(pet.worn?.parts);
+    pet.worn = null;
+  }
+  /** Puts on `pet` what it should wear now; true when that changed. A pet whose model loads waits. */
+  function dress(pet) {
+    let allowed = true;
+    try {
+      allowed = getSetting('petAccessories') !== false;
+    } catch {
+      /* unreadable: the default */
+    }
+    const wanted = [];
+    for (const a of allowed && !pet.creature.waiting ? accessoriesFor(pet.kind) : []) {
+      const template = wardrobe.get(a.model);
+      if (unfit.get(pet.creature)?.has(a)) continue;
+      if (template && typeof template === 'object') wanted.push([a, template]);
+      else if (!template) loadAccessory(a.model);
+    }
+    if (!wanted.length && !pet.worn) return false;
+    const old = pet.worn;
+    if (old && old.creature === pet.creature && wanted.length === old.list.length && wanted.every(([a], i) => a === old.list[i]))
+      return false;
+    takeOff(pet);
+    const parts = [];
+    const list = [];
+    for (const [a, template] of wanted) {
+      try {
+        parts.push(wear(pet.creature, template, a, pet.kind));
+        list.push(a);
+      } catch (err) {
+        if (!unfit.has(pet.creature)) unfit.set(pet.creature, new Set());
+        unfit.get(pet.creature).add(a);
+        console.warn(`Dicer | the pet accessory "${a.id}" cannot be shown`, err);
+      }
+    }
+    if (parts.length) pet.worn = { creature: pet.creature, list, parts };
+    return true;
+  }
+  /** Dresses every pet again (an accessory registered, loaded, or switched off) and redraws held ones. */
+  function redress() {
+    let changed = false;
+    for (const pet of pets.values()) {
+      if (!dress(pet)) continue;
+      changed = true;
+      tiltPet(pet);
+      if (pet.state === 'rest') show(pet, clock(), pet.mood ?? 'exit', 1, pet.px, pet.pz, 0, true);
+    }
+    if (changed) wake();
+  }
+  const wardrobeHook = hooks?.on?.(ACCESSORIES_HOOK, () => {
+    if (disposed) return;
+    for (const [url, t] of wardrobe) if (t === 'failed') wardrobe.delete(url); // tried again
+    redress();
+    freeUnnamed(); // after redress took them off
+  });
 
   /** Puts a new creature in the pet (the first, or a new kind or colour); the old one is freed. */
   function setCreature(pet, creature, spec) {
     pet.spec = spec;
     sizeCreature(creature, size);
+    restFrame(creature); // before anything poses it
     if (pet.creature) {
+      takeOff(pet);
       pet.group.remove(pet.creature.root);
       try {
         pet.creature.dispose();
@@ -712,6 +812,7 @@ export function createPetLayer(deps) {
       dropSplat(pet); // a new kind or colour: the puddle is made again in it
       ensureSplat(pet);
     }
+    dress(pet);
   }
 
   function place(pet, edge, area) {
@@ -1240,6 +1341,7 @@ export function createPetLayer(deps) {
     else if (make && (pet.kind !== spec.kind || pet.color !== specColor(spec))) {
       setCreature(pet, creatureFor(spec), spec); // the editor's Throw shows the new pick at once
     }
+    dress(pet); // an accessory's when() may answer differently by now
     const now = clock();
     // resting is on: the pet watches from where it rests (a first appearance hops straight to a new
     // rest spot, the one obstaclesFor sent the physics); otherwise it takes the edge spot.
@@ -2715,7 +2817,10 @@ export function createPetLayer(deps) {
   // A player whose pet becomes None (the pet window, theirs or a GM's): their pet leaves now, even
   // one set to stay for good (petStay -1), as when they disconnect (userGone).
   const onUser = (user, changes) => {
-    if (disposed || changes?.flags?.dicer?.pet === undefined || readPet(user).kind !== 'none') return;
+    if (disposed || changes?.flags?.dicer?.pet === undefined) return;
+    // a GM hid pets for this user (their pet flag's showPets / showOthersPets): the next frame sees it
+    if (user.id === globalThis.game?.user?.id) wake();
+    if (readPet(user).kind !== 'none') return;
     userGone(user.id);
     wake();
   };
@@ -2763,6 +2868,9 @@ export function createPetLayer(deps) {
     try {
       hooks?.off?.(AREAS_HOOK, areasHook);
       hooks?.off?.('updateUser', userHook);
+      hooks?.off?.(ACCESSORIES_HOOK, wardrobeHook);
+      for (const t of wardrobe.values()) freeTemplate(t);
+      wardrobe.clear();
     } catch {
       /* Foundry is gone */
     }
@@ -2826,6 +2934,17 @@ export function createPetLayer(deps) {
             model: skinned > 0,
             tilt: p.tilt,
             gone: !!p.gone,
+            // what it wears: each holder's bone and its place under it (fixed once dressed)
+            worn: p.worn
+              ? p.worn.parts.map(({ holder }, i) => ({
+                  id: p.worn.list[i]?.id,
+                  on: holder.parent?.name,
+                  at: holder.position.toArray().map((v) => +v.toFixed(4)),
+                  scale: +holder.scale.x.toFixed(4),
+                  rot: [holder.rotation.x, holder.rotation.y, holder.rotation.z].map((v) => +v.toFixed(3)),
+                  visible: holder.visible,
+                }))
+              : null,
           };
         }),
       };

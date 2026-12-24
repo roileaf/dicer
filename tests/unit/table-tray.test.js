@@ -165,6 +165,27 @@ describe('tray model', () => {
     delete globalThis.game;
   });
 
+  test("a picture's fit: cover by default, whole or stretched on request, junk falls back to cover", () => {
+    const pic = { surface: 'image', image: 'worlds/w/table.webp' };
+    expect(normalizeTray({}).imageFit).toBe('cover');
+    expect(normalizeTray({ imageFit: 'tile' }).imageFit).toBe('cover');
+    expect(trayStyle(pic)['--dicer-tt-image-size']).toBe('cover');
+    expect(trayStyle({ ...pic, imageFit: 'contain' })['--dicer-tt-image-size']).toBe('contain');
+    expect(trayStyle({ ...pic, imageFit: 'stretch' })['--dicer-tt-image-size']).toBe('100% 100%');
+  });
+
+  test('the editor: picture fit chips under the Picture surface; a custom design explains it is a stencil', () => {
+    globalThis.game = { i18n: { localize: (k) => k } };
+    const look = applyField(applyField(startingLook('mine', {}), 'image', 'worlds/w/table.webp'), 'surface', 'image');
+    const form = trayForm(look, 'mine');
+    expect([...form.querySelectorAll('[data-field="imageFit"]')].map((b) => b.dataset.value)).toEqual(['cover', 'contain', 'stretch']);
+    expect(applyField(look, 'imageFit', 'contain').imageFit).toBe('contain');
+    const design = applyField(startingLook('mine', {}), 'design.src', 'worlds/w/bat.webp');
+    expect(trayForm(design, 'mine').textContent).toContain('DICER.DiceTray.DesignImageHint');
+    expect(trayForm(startingLook('mine', {}), 'mine').textContent).not.toContain('DICER.DiceTray.DesignImageHint');
+    delete globalThis.game;
+  });
+
   test('style: no design paints nothing (an unmasked design layer would cover the floor)', () => {
     const s = trayStyle({ design: { src: '', opacity: 0.7 } });
     expect(s['--dicer-tt-design-opacity']).toBe('0');
@@ -274,6 +295,41 @@ describe('the tray on screen', () => {
     expect(calls).toEqual([['dicerTrayPopOut']]);
     expect(t.element.classList.contains('is-dragging')).toBe(false);
     delete globalThis.Hooks;
+  });
+
+  test('the tuck button tucks the tray away; the tab under it at the screen bottom brings it back', () => {
+    const t = make();
+    t.refresh();
+    const el = t.element;
+    const tab = document.querySelector('.dicer-tt-tab');
+    expect(tab.hidden).toBe(true);
+    const tuck = el.querySelector('.dicer-tt-tuck');
+    tuck.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    tuck.click();
+    expect(el.classList.contains('is-dragging')).toBe(false);
+    expect(set).toHaveBeenCalledWith('trayShow', 'rolls');
+    t.refresh();
+    expect(el.classList.contains('is-hidden')).toBe(true);
+    expect(tab.hidden).toBe(false);
+    expect(tab.style.left).toBe('350px');
+    expect(tab.style.top).toBe(`${STAGE.top + STAGE.height}px`);
+    t.rolling();
+    expect(tab.hidden).toBe(true);
+    t.preview(true);
+    t.preview(false);
+    expect(tab.hidden).toBe(false);
+    tab.click();
+    expect(set).toHaveBeenLastCalledWith('trayShow', 'always');
+    t.refresh();
+    expect(el.classList.contains('is-hidden')).toBe(false);
+    expect(tab.hidden).toBe(true);
+    settings.trayMode = 'none';
+    t.refresh();
+    expect(document.querySelector('.dicer-tt-tab')).toBeNull();
+    settings.trayMode = 'table';
+    t.refresh();
+    t.dispose();
+    expect(document.querySelector('.dicer-tt-tab')).toBeNull();
   });
 
   test('dragging the rim moves it, the grip resizes it; the place is saved on release', () => {

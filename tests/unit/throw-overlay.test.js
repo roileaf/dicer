@@ -11,6 +11,7 @@ import {
   FLICK_SOFTNESS,
   flickSpeed,
   GENTLE_THROW,
+  flatBonus,
 } from '../../src/hand/chunk/overlay.js';
 import { MAX_RELEASE_SPIN, MAX_RELEASE_SPEED } from '../../src/physics/protocol.js';
 import { mulberry32 } from '../../src/core/rng.js';
@@ -654,4 +655,42 @@ describe("I3: Foundry's windows step aside while the dice are held", () => {
     await c.p;
     expect(onRelease).toHaveBeenCalledTimes(1); // a cancel is no release
   });
+});
+
+test('flatBonus: the plain numbers of a sum of dice, 0 for anything it cannot read safely', () => {
+  for (const [f, n] of [
+    ['1d6 + 2', 2],
+    ['1d8', 0],
+    ['2d8 - 1 + 1d4', -1],
+    ['(1d6 + 2)[slashing]', 2],
+    ['{(2d6 + 4)[slashing]}', 4],
+    ['2 + 1d20', 2],
+    ['4d6kh3 + 2', 2],
+    ['1d20 + 5 - 2', 3],
+    ['1d20 * 2 + 3', 0],
+    ['floor(1d6 / 2) + 1', 0],
+    ['{1d20, 1d20}kh + 1', 0],
+    ['(1d6 + 2) - (1d4 + 1)', 0],
+    ['', 0],
+    [undefined, 0],
+  ])
+    expect(flatBonus(f)).toBe(n);
+});
+
+test('the flat bonus shows beside the held dice and goes once they are picked up', async () => {
+  const { el, p } = open({ label: '1d6 + 2' });
+  const badge = el.querySelector('.dicer-hand-bonus');
+  expect(badge.textContent).toBe('+2');
+  expect(el.classList.contains('dicer-hand-grabbing')).toBe(false);
+  ptr(el, 'pointerdown', 250, 200);
+  expect(el.classList.contains('dicer-hand-grabbing')).toBe(true); // the CSS hides the badge
+  const [x, y] = badge.style.transform.match(/-?[\d.]+(?=px)/g).map(Number);
+  expect(x).toBeGreaterThan(250); // to the right of the dice under the pointer
+  expect(y).toBeGreaterThan(100);
+  expect(y).toBeLessThan(300);
+  ptr(el, 'pointerup', 250, 200);
+  await p;
+  expect(open({ label: '1d20 - 1' }).el.querySelector('.dicer-hand-bonus').textContent).toBe('\u22121');
+  key('Escape');
+  expect(open({ label: '1d20' }).el.querySelector('.dicer-hand-bonus')).toBeNull();
 });

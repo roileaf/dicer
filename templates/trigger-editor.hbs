@@ -243,6 +243,11 @@
               <span>{{localize "DICER.Triggers.MomentStrength"}}</span>
               <select name="rules.{{index}}.momentStrength" {{#if readonly}}disabled{{/if}}>{{selectOptions momentStrengthChoices selected=momentStrengthPick}}</select>
             </label>
+            <label class="dicer-field">
+              <span>{{localize "DICER.Triggers.MomentHeard"}}</span>
+              <select name="rules.{{index}}.momentHeard" data-tooltip="DICER.Triggers.MomentHeardHint" {{#if readonly}}disabled{{/if}}>{{selectOptions momentHeardChoices selected=momentHeard}}</select>
+              <input type="hidden" name="rules.{{index}}.momentSound" value="{{momentSound}}">
+            </label>
           </div>
           {{/if}}
         </section>

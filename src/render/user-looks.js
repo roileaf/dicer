@@ -28,5 +28,16 @@ export function userWarmupLooks({ users, viewerId, lookOf }) {
   return [...looks.values()];
 }
 
+/**
+ * What the warm-up compiles for a die the look resolver decorated: the die itself when a module
+ * dice set dresses it (a system other than the standard one, faces or a model: its program is
+ * keyed by the system and needs its faces and model), else its appearance alone.
+ */
+export function warmEntry(die) {
+  if (!die?.appearance) return null;
+  const set = (die.system && die.system !== 'standard') || die.faces || die.model;
+  return set ? { appearance: die.appearance, system: die.system, dsnType: die.dsnType, faces: die.faces, model: die.model } : die.appearance;
+}
+
 /** Plain terms of the standard dice, enough for the look resolver (dsnTypeOf reads `faces`). */
 export const WARMUP_TERMS = Object.freeze([4, 6, 8, 10, 12, 20].map((faces) => Object.freeze({ faces, options: {} })));

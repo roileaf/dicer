@@ -792,9 +792,10 @@ export function createSim(initialArea, hulls, readers) {
           const coinOnRim = wallClosed && !shapeOpen && tipCoins(step);
           restSteps = wallClosed && !shapeOpen && allAtRest && !coinOnRim ? restSteps + 1 : 0;
           let finished = step === maxSteps;
-          // A free throw nudges each cocked or outside die as soon as it rests (while a nudge still
-          // has time to settle), and runs on after it.
-          if (free && readers && wallClosed && !shapeOpen && step + NUDGE_STEPS <= maxSteps && nudge()) {
+          // Every throw nudges each cocked or outside die as soon as it rests (while a nudge still
+          // has time to settle), and runs on after it: a seeded throw's result is turned onto the
+          // face that landed, so a d20 left balanced on an edge would show its result tilted.
+          if (readers && wallClosed && !shapeOpen && step + NUDGE_STEPS <= maxSteps && nudge()) {
             restSteps = 0;
             relaxFrom = step;
           } else if (restSteps >= SETTLE_STEPS) finished = true;

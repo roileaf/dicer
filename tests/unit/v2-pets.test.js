@@ -297,7 +297,7 @@ describe('v2 pets as DsN tabletop objects (DsN 5.7)', () => {
   });
 
   it('leans back towards the viewer by the Pet view setting, whichever way it faces, and takes the Pet size', async () => {
-    const top = await petOf('cat');
+    const top = await petOf('cat', { settings: { petView: 'top' } });
     expect(top.pet.object.model.quaternion.toArray()).toEqual([0, 0, 0, 1]);
     const settings = { petView: 'front', petScale: 1.5 };
     const { pet } = await petOf('cat', {
@@ -343,6 +343,13 @@ describe('v2 pets as DsN tabletop objects (DsN 5.7)', () => {
     ).toEqual(['me']);
     expect(petsToShow({ users, me, getSetting: (k) => k !== 'showPets' })).toEqual([]);
     expect(petsToShow({ users, me, getSetting: (k) => k !== 'petsAllowed' })).toEqual([]);
+    // what a GM set for this player beats the player's settings
+    const flagged = (flag) => ({ ...me, getFlag: () => ({ kind: 'cat', ...flag }) });
+    const seen = (flag) =>
+      petsToShow({ users, me: flagged(flag), getSetting: () => true }).map((u) => u.id);
+    expect(seen({ showPets: false })).toEqual([]);
+    expect(seen({ showOthersPets: false })).toEqual(['me']);
+    expect(seen({ showPets: true })).toEqual(['me', 'a', 'd', 'e']);
   });
 
   it('knows each damage type`s reaction and sound', () => {
@@ -411,6 +418,25 @@ describe('v2 pets and the rolls', () => {
     mesh.die = { role };
     return mesh;
   };
+
+  it('takes the pets away at once when a GM hides them for this player', async () => {
+    const t = table();
+    await settle(t);
+    expect(t.pets.size).toBe(2);
+    const set = (change) => {
+      Object.assign(t.me.flags.pet, change);
+      t.pets.onUserChanged(t.me, { flags: { dicer: { pet: change } } });
+    };
+    set({ showOthersPets: false });
+    expect([t.pets.size, t.pets.pet('a')]).toEqual([1, null]);
+    set({ showPets: false });
+    expect(t.pets.size).toBe(0);
+    set({ showPets: true, showOthersPets: true });
+    expect(t.pets.size).toBe(2);
+    const mine = t.pets.pet('me');
+    set({ spot: { x: 0.2, y: 0.2 } });
+    expect(t.pets.pet('me')).toBe(mine); // a move alone keeps the pet
+  });
 
   it('answers a roll as loud as its quietest theme allows', async () => {
     const options = { voiceOfUser: () => 0.5, voiceOfDie: (dice) => dice.volume };
@@ -611,7 +637,7 @@ describe('v2 pets and the rolls', () => {
       ['showPets', 'client', true],
       ['showOthersPets', 'client', true],
       ['petStay', 'client', 60],
-      ['petView', 'client', 'top'],
+      ['petView', 'client', 'angled'],
       ['petScale', 'client', 1],
       ['petAccessories', 'client', true],
       ['petClick', 'client', true],
