@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.0.0
+
+**Dicer now runs on Dice So Nice, and needs version 7.0 or later.** Dicer 1 was its own dice engine and replaced Dice So Nice. Dicer 2 is an add-on for it: Dice So Nice throws and draws the dice, and Dicer brings its looks, effects, sounds and pets.
+
+### Before you update
+
+- **Install Dice So Nice 7.0 or later and enable it with Dicer.** Without it you get no 3D dice.
+- **Your theme comes along.** The first time you open the world, the theme you had picked, for all your dice or for one die type, becomes your dice look in Dice So Nice. If you already had a look there, it is kept as the profile **Before Dicer 2**, under **Profiles & Data** in Dice So Nice's settings. This works for Dicer's own themes, for themes from a module that is still on, and for themes you made in Dicer 1.
+- **Themes set for one character keep working** on their rolls, unless the character has a look in Dice So Nice.
+- **Not carried over:** single looks you made without saving them as a theme, themes per kind of roll, the GM's damage type map and default theme, trigger rules and roll stats. If a theme you had can't be found, Dicer tells you to pick another. Nothing saved by Dicer 1 is deleted.
+- **Your pet and its colour stay**, and so do the pet settings and the quality you chose. Drag the pet back to where you want it on the table.
+
+### What comes along
+
+- **The 39 themes**, in the new theme browser: open **Browse themes** in the module settings and press **Use as my dice**. You can then change every part of the look in Dice So Nice.
+- **Eleven materials** in Dice So Nice's own list, from clear resin with its living insides to jelly, gemstone and bone, plus glowing edges, hollow numbers, number inks, fonts and d20 icons.
+- **31 special effects** in Dice So Nice's effect list, with the elemental trails, the bursts on a natural 20 and the impact sparks. Players who never saved their special effects get the default ones; everyone else can add them there.
+- **The celebrations of the themes**, with their sounds. Turn them off per material with **Material special effects**, and hide those of other players with Dice So Nice's **Show other players' special effects**. With Foundry's Photosensitivity Mode on, only the sound plays. They need Dice So Nice's Realistic Lighting.
+- **All the pets**, on Dice So Nice's table, the raven, jumping spider, floating skull and (in Starfinder 2e) drone among them. A GM can still hide pets for another player. They can be dragged when the dice board is in its own window too.
+- **Impact sounds** by material and table surface, and the studio lighting.
+
+- **Theme packs made for Dicer 1**, such as Things Got Dicey: their themes, fonts, blinking lights, sounds, trails, damage type sets, pet hats and browser tabs. Themes you or your GM made in Dicer 1 are in the theme browser too.
+
+### What is no longer in Dicer
+
+- **Dice So Nice has its own version of these:** dice looks per die type and per actor, a dice editor, dice trays and the roll area, throwing dice by hand, results decided by physics, and special effects with formulas.
+- **These are gone for now:** the chat dice bar, typing in the results of real dice and the dice mode switch, Dicer's own Daggerheart duality dice, dice in player colours, roll stats, JB2A animations, crit scenes, slow motion, roll filters, making, changing and sharing your own Dicer themes, the pets' voice pitch, and pets that catch a die or get splatted by one.
+
+### For module authors
+
+- `game.dice3d` and the API are now those of Dice So Nice itself. Dicer's copy of the API is no longer loaded.
+- Dicer's theme API is the same as in Dicer 1: `dicer.ready`, `registerTheme` and the rest. `THEME-API.md` lists what a theme can no longer do, such as crystal d4s, images on faces and number size.
+- New: `api.setDamageThemes({ fire: 'my-module.fire' })`. Theme ids in `game.dice3d.addDamageTypeDefaults` still work.
+- An add-on that writes the `dicer.appearance` user flag or the `dicer.theme` setting still changes the player's dice. A look the player made in Dice So Nice is kept aside and comes back when the add-on clears it.
+
 ## 1.5.28
 
 - **PF2e saves show their dice to everyone.** With PF2e Toolbelt's Target Helper, a save rolled from a card's save button showed its dice on the GM's screen only, even when the roll was public. Toolbelt rolls those saves on the GM's side and asks the dice module to show them everywhere; Dicer showed them on that one screen. Now a public save shows for every player, a private one shows to the GMs (other players get ghost dice if that setting is on), as with Dice So Nice. Thanks to DM Joester for the report.

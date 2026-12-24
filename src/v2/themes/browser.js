@@ -1,0 +1,261 @@
+import { BROWSER_TABS, inAll, STUBS, stubView, tabEntries } from '../../api/addon-registry.js';
+import { applyAppearance, DSN, themeInUse, useTheme } from './apply.js';
+import { userTheme } from './choice.js';
+import { themeFontsLoaded } from './fonts.js';
+import { loadTheme, themesFor } from './library.js';
+import { PICTURE_TYPES, pictureQueue } from './pictures.js';
+
+export { applyAppearance, themeInUse, useTheme };
+
+const APP_ID = 'dicer-theme-browser';
+const CARD_SIZE = 96;
+const DETAIL_SIZE = 220;
+const DIE_SIZE = 56;
+const FILTERS = Object.freeze({
+  all: 'DICER.Themes.Filter_all',
+  builtin: 'DICER.Themes.Source.builtin',
+  world: 'DICER.Themes.Source.world',
+  user: 'DICER.Themes.Source.user',
+});
+
+export const matching = (themes, query) => {
+  const q = query.trim().toLowerCase();
+  return q ? themes.filter((t) => t.name.toLowerCase().includes(q)) : themes;
+};
+
+const isPath = (icon) => /[/.]/.test(icon);
+
+/** The gallery as the window and the add-ons that extend it read it: Dicer 1's context, by the same names. */
+export function browserContext({
+  themes = [...themesFor(), ...[...STUBS.values()].map(stubView)],
+  filter: wanted = 'all',
+  query = '',
+  selected = null,
+  inUse = null,
+  localize = (k) => globalThis.game?.i18n?.localize(k) ?? k,
+  moduleTitle = (id) => globalThis.game?.modules?.get(id)?.title ?? id,
+} = {}) {
+  const filter = Object.hasOwn(FILTERS, wanted) || BROWSER_TABS.has(wanted) ? wanted : 'all';
+  const found = matching(themes, query);
+  const all = found.filter((t) => t.source !== 'addon' || inAll(t));
+  const tabs = [...BROWSER_TABS.values()].map((tab) => ({ tab, entries: tabEntries(tab, found) }));
+  const own = tabs.find(({ tab }) => tab.id === filter)?.entries;
+  const shown =
+    own ??
+    (filter === 'all' ? all : found.filter((t) => t.source === filter)).map((theme) => ({ theme }));
+  const chosen = [selected, inUse].find((id) => shown.some((e) => e.theme.id === id));
+  const selectedId = chosen ?? shown[0]?.theme.id ?? null;
+  let heading = '';
+  const cards = shown.map(({ theme: t, section }) => {
+    const starts = (section ?? '') !== heading;
+    heading = section ?? '';
+    return {
+      id: t.id,
+      name: t.name,
+      source: t.source,
+      sourceLabel:
+        t.source === 'addon' ? t.badge || moduleTitle(t.moduleId) : localize(FILTERS[t.source]),
+      showBadge: t.source !== 'builtin',
+      section: starts ? heading : '',
+      preview: t.preview ?? '',
+      stub: !!t.stub,
+      swatch: t.appearance?.body?.color ?? '#444',
+      credit: t.author ? localize('DICER.Themes.By').replace('{name}', t.author) : '',
+      selected: t.id === selectedId,
+      isDefault: t.id === inUse,
+      slotCount: 0,
+      dice: t.stub ? [] : PICTURE_TYPES,
+    };
+  });
+  const tabFilters = Object.entries(FILTERS)
+    .map(([id, key]) => ({
+      id,
+      label: localize(key),
+      active: id === filter,
+      count: id === 'all' ? all.length : found.filter((t) => t.source === id).length,
+      any: id === 'all' || id === 'builtin' || themes.some((t) => t.source === id),
+    }))
+    .filter((f) => f.any)
+    .concat(
+      tabs.map(({ tab, entries }) => ({
+        id: tab.id,
+        label: localize(tab.label),
+        active: tab.id === filter,
+        count: entries.length,
+        iconClass: tab.icon && !isPath(tab.icon) ? tab.icon : '',
+        iconSrc: tab.icon && isPath(tab.icon) ? tab.icon : '',
+      })),
+    );
+  return {
+    filter,
+    filters: tabFilters,
+    query,
+    cards,
+    hasCards: cards.length > 0,
+    noMatch: cards.length === 0 && query.trim() !== '',
+    detail: cards.find((c) => c.selected) ?? null,
+  };
+}
+
+let ThemeBrowser = null;
+
+export function themeBrowserClass() {
+  if (ThemeBrowser) return ThemeBrowser;
+  const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+  ThemeBrowser = class DicerThemeBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
+    static DEFAULT_OPTIONS = {
+      id: APP_ID,
+      tag: 'div',
+      classes: ['dicer-theme-browser'],
+      window: { title: 'DICER.Themes.Title', icon: 'fa-solid fa-dice-d20', resizable: true },
+      position: { width: 900, height: 680 },
+      actions: {
+        filter: DicerThemeBrowser.#onFilter,
+        select: DicerThemeBrowser.#onSelect,
+        openPet: () => void game.modules.get('dicer')?.api?.openPet?.(),
+        openSettings: () => void openDsnSettings(),
+        use: DicerThemeBrowser.#onUse,
+      },
+    };
+
+    static PARTS = {
+      body: {
+        template: 'modules/dicer/templates/v2-theme-browser.hbs',
+        scrollable: ['.dicer-theme-grid'],
+      },
+    };
+
+    #selected = null;
+    #query = '';
+    #filter = 'all';
+    #urls = new Map();
+    #stop = null;
+
+    async _prepareContext() {
+      const context = browserContext({
+        filter: this.#filter,
+        query: this.#query,
+        selected: this.#selected,
+        inUse: userTheme(game.user),
+      });
+      this.#filter = context.filter;
+      this.#selected = context.detail?.id ?? null;
+      return { ...context, hidden: !game.dice3d?.renderDieImage };
+    }
+
+    _onRender() {
+      const search = this.element.querySelector('input[name=dicerThemeSearch]');
+      search?.addEventListener('input', () => {
+        this.#query = search.value;
+        this.render().then(() => {
+          const again = this.element.querySelector('input[name=dicerThemeSearch]');
+          again?.focus();
+          again?.setSelectionRange(again.value.length, again.value.length);
+        });
+      });
+      this.#loadPictures();
+    }
+
+    async #loadPictures() {
+      this.#stop?.();
+      let stopped = false;
+      this.#stop = () => void (stopped = true);
+      await themeFontsLoaded();
+      if (stopped || !this.element?.isConnected) return;
+      const themes = new Map(themesFor().map((t) => [t.id, t]));
+      const jobs = [];
+      for (const img of this.element.querySelectorAll('img.dicer-thumb[data-die]')) {
+        const theme = themes.get(img.dataset.theme);
+        if (!theme) continue;
+        const job = [theme, img.dataset.die || 'd20', Number(img.dataset.size) || CARD_SIZE];
+        const made = this.#urls.get(DicerThemeBrowser.#key(job));
+        if (made?.theme === theme) DicerThemeBrowser.#show(img, made.url);
+        else jobs.push([job, img]);
+      }
+      jobs.sort(
+        (a, b) =>
+          Number(!!b[1].closest('.dicer-theme-detail')) -
+          Number(!!a[1].closest('.dicer-theme-detail')),
+      );
+      const imgs = new Map(jobs.map(([job, img]) => [job, img]));
+      this.#stop = pictureQueue(
+        jobs.map(([job]) => job),
+        (job, url) => {
+          if (!url) return;
+          this.#urls.set(DicerThemeBrowser.#key(job), { theme: job[0], url });
+          DicerThemeBrowser.#show(imgs.get(job), url);
+        },
+      );
+    }
+
+    static #key = ([theme, die, size]) => `${theme.id}|${die}|${size}`;
+
+    static #show(img, url) {
+      if (!img?.isConnected) return;
+      img.src = url;
+      img.hidden = false;
+      img.closest('.dicer-stage, .dicer-die')?.classList.add('has-thumb');
+    }
+
+    static #onFilter(_event, target) {
+      this.#filter = target.dataset.filter;
+      this.render();
+    }
+
+    static async #onSelect(_event, target) {
+      const id = target.closest('[data-theme]')?.dataset.theme ?? null;
+      this.#selected = id;
+      const stub = STUBS.get(id);
+      this.render();
+      if (stub && !(await loadTheme(id)))
+        ui.notifications.warn(game.i18n.format('DICER.V2.Themes.LoadFailed', { name: stub.name }));
+    }
+
+    static async #onUse(_event, target) {
+      const theme = await loadTheme(target.dataset.theme);
+      if (!theme) return;
+      await pick(theme);
+      ui.notifications.info(game.i18n.format('DICER.V2.Themes.Applied', { name: theme.name }));
+      this.render();
+    }
+
+    _onClose(options) {
+      this.#stop?.();
+      super._onClose?.(options);
+    }
+  };
+  ThemeBrowser.SIZES = { CARD_SIZE, DETAIL_SIZE, DIE_SIZE };
+  return ThemeBrowser;
+}
+
+let pick = (theme) => useTheme(theme);
+
+function openDsnSettings() {
+  const Menu = game.settings.menus.get(`${DSN}.${DSN}`)?.type;
+  if (Menu) new Menu().render({ force: true });
+}
+
+const openWindow = () => foundry.applications.instances.get(APP_ID);
+
+export function openThemeBrowser() {
+  const App = themeBrowserClass();
+  const open = openWindow() ?? new App();
+  open.render({ force: true });
+  return open;
+}
+
+/** Draws an open window again after the themes changed. */
+export const refreshThemeBrowser = () => void (openWindow()?.rendered && openWindow().render());
+
+export function registerThemeBrowser(settings = game.settings, use = pick) {
+  pick = use;
+  settings.registerMenu('dicer', 'themeBrowser', {
+    name: 'DICER.V2.Themes.Menu',
+    label: 'DICER.V2.Themes.MenuLabel',
+    hint: 'DICER.V2.Themes.MenuHint',
+    icon: 'fa-solid fa-dice-d20',
+    type: themeBrowserClass(),
+    restricted: false,
+  });
+}

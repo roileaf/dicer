@@ -7,109 +7,90 @@
 
 # Dicer
 
-Physics-simulated 3D dice for **Foundry VTT v14**, in sync for every player. Dice roll, bounce and
-land on the real result; you design how they look; damage dice burn, freeze and crackle in their
-element; big moments get effects; and a little pet watches your rolls. Dicer is a lightweight
-alternative to Dice So Nice that keeps its API working, so modules and dice sets made for it work
-too.
+Looks, effects, sounds and pets for **[Dice So Nice](https://gitlab.com/riccisi/foundryvtt-dice-so-nice)**
+on **Foundry VTT v14**. Dice So Nice throws the dice; Dicer gives them resin with living insides,
+elemental trails, celebrations for the big moments, and a little pet that watches your rolls.
 
-**[Read the wiki](https://github.com/roileaf/dicer/wiki)** for guides to every feature.
-
-## Built on Dice So Nice
-
-Dicer would not exist without [Dice So Nice](https://gitlab.com/riccisi/foundryvtt-dice-so-nice),
-the module that brought 3D dice to Foundry and that its authors and contributors have refined
-since 2020. Dicer deliberately mirrors the Dice So Nice API, hooks and flags so existing worlds,
-modules and macros keep working when you switch. That compatibility only exists because Dice So
-Nice designed an API worth being compatible with. Huge thanks to everyone who built it.
-
-If you like 3D dice in Foundry, please consider supporting Dice So Nice too.
+> **Dicer 2 needs Dice So Nice 7.0 or later.** Dicer 1 was a dice engine of its own that replaced
+> Dice So Nice. If you are updating from it, read [Updating from Dicer 1](#updating-from-dicer-1)
+> first.
 
 ## Highlights
 
-### Dice
-
-- **Real 3D dice for every roll**: d2 to d100, Fate dice and coins, thrown by Rapier physics and
-  drawn with three.js, the same throw on every screen. Nothing runs while no dice are on screen.
-- **Physics decides** (optional): the faces the physics lands up become the result, instead of the
-  dice turning to show numbers Foundry already chose.
-- **Roll by hand**: pick dice up and throw them yourself, or grab and toss dice that have landed.
-
 ### Looks
 
-- **39 built-in themes**, 17 of them by Sherp: resin with living insides (fire, storm, frost, lava
-  and more), metal, marble, opal, gem, stone, wood, bone and jelly.
-- **A dice editor with a live preview**: your own fonts, face images and body images; a look per die
-  type, kind of roll, character or damage type.
-- **Damage dice in their element**: fire, cold, acid, force and every other damage type get their
-  own look, landing effect and sound, with elemental trails in flight and a burst on a natural 20
-  (Pathfinder 2e, Starfinder 2e, D&D 5e, or a tag like `2d6[fire]` in any system).
+- **39 dice themes**, 17 of them by Sherp. Open **Browse themes** in Dicer's module settings, pick one
+  and press **Use as my dice**: it becomes your dice look in Dice So Nice, where you can still change
+  every part of it.
+- **Eleven materials** to build your own dice with in Dice So Nice: clear resin, jelly, metal, marble,
+  pearl, iridescent, gemstone, wood, stone, bone and opaque.
+- **Living insides** for resin dice: liquid, glitter, nebula, fire, lava, storm, frost, an eye that
+  looks back and more, moving with the die.
+- Glowing edges, hollow numbers, number inks, fonts, icons for the 1 and the 20 of a d20, and a
+  studio lighting.
 
 ### Moments
 
-- **Effects and trigger rules**: celebrations for natural 20s and 1s, slow motion, screen shake,
-  sounds, macros and JB2A animations, fired by rules you set.
-- **Roll stats**: who rolled what, and who's luckiest at the table.
+- **31 special effects** in Dice So Nice's effect list: celebrations, fumbles, bursts, lightning,
+  smoke, shatter, screen shake and more.
+- **Damage dice in their element**: fire, cold, acid, force and other damage types leave a trail
+  while they fly and burst on a natural 20.
+- **Themes that celebrate**: some themes bring their own effect and sound for a natural 20 or a
+  natural 1.
+- **Impact sounds** for each material, and for felt, wood, stone and metal tables.
 
 ### Pets
 
 - **Eighteen dice pets**: a mimic, slime, dragonling, owl, frog, ghost, mushroom, floating eye, pebble
-  golem, cat, fox, paper lantern, imp, clockwork robot, jester doll, raven, jumping spider and floating skull
-  (and a drone in Starfinder 2e worlds), each a textured 3D model with a face that blinks, smiles and sulks.
-- They throw your dice, cheer natural 20s, sulk at 1s, react to every damage type, grab at dice
-  flying past, get splatted by a d20 and pop back, and can be petted, dragged anywhere and given a
-  voice pitch.
-- Tint them with your colour or keep their natural colours, and see them from above, angled or
-  facing you. **Preview your pet** shows it off without rolling.
-
-### Table
-
-- **Dice trays**: a table tray the GM sets for everyone or a tray of your own, in felt, wood,
-  leather, stone, metal or your own picture, any shape. Pop one out to a second screen.
-- **A chat dice bar** that fits your system: advantage and disadvantage, fortune and misfortune,
-  flat checks, Daggerheart duality rolls and Draw Steel edges and banes.
-- **Roll areas** per player, **roll filters**, and electronic dice such as Pixels.
-
-### Compatibility
-
-- **Dice So Nice compatible**: modules and systems that call the Dice So Nice API keep working,
-  including module dice sets with their 3D models and textures.
-- **Dice So Nice add-ons without Dice So Nice**: add-on modules that require Dice So Nice (so
-  Foundry won't let you enable them) can stay off. The GM ticks them in the theme browser's
-  **Installed dice** window and reloads; Dicer then runs their code and their dice show up in
-  the theme browser. Their stylesheets and translations aren't loaded.
+  golem, cat, fox, paper lantern, imp, clockwork robot, jester doll, raven, jumping spider and floating
+  skull (and a drone in Starfinder 2e worlds), each a textured 3D model.
+- Your rolls leave from your pet. It cheers natural 20s, sulks at 1s, reacts to elemental dice that
+  land near it, and can be petted and dragged around the table.
+- Tint it with your colour or keep its natural colours, and see it from above, angled or facing you.
 
 ## Installation
 
-Dicer needs **Foundry VTT v14**.
+Dicer needs **Foundry VTT v14** and **Dice So Nice 7.0** or later.
 
-1. In Foundry's **Add-on Modules** tab, choose **Install Module** and search for **Dicer**, or paste
-   this manifest URL:
+1. In Foundry's **Add-on Modules** tab, install **Dice So Nice!**, or update it to 7.0 or later.
+2. Choose **Install Module** and search for **Dicer**, or paste this manifest URL:
    `https://github.com/roileaf/dicer/releases/latest/download/module.json`
-2. Enable **Dicer** in your world's **Manage Modules**.
-3. **Disable Dice So Nice.** The two can't run at the same time; while Dice So Nice is active, Dicer
-   stays off and tells the GM.
+3. Enable **both** modules in your world's **Manage Modules**.
 
 After an update, reload Foundry with **Ctrl+F5** so the browser drops its old copy of the module.
-See [Installation](https://github.com/roileaf/dicer/wiki/Installation) and
-[Getting started](https://github.com/roileaf/dicer/wiki/Getting-Started) in the wiki.
+
+## Updating from Dicer 1
+
+- **Dicer no longer rolls dice by itself.** Install and enable Dice So Nice 7.0 or later. Dicer 1 asked
+  you to disable it; Dicer 2 does nothing without it.
+- **Your theme comes along.** The first time you open the world, the theme you had picked, for all your
+  dice or for one die type, becomes your dice look in Dice So Nice. That includes themes you made and
+  themes from a module that is still on. A look you already had there is kept as the profile
+  **Before Dicer 2**.
+- **Theme packs for Dicer 1**, such as Things Got Dicey, work in Dicer 2.
+- **Not carried over:** single looks you made without saving them as a theme, themes per kind of roll,
+  the GM's damage type map and default theme, and trigger rules.
+- **Your pet and its colour stay.** Drag it back to where you want it on the table.
+- Some of Dicer 1 is not in Dicer 2. The [changelog](CHANGELOG.md) lists it, with what Dice So Nice
+  offers instead.
 
 ## Links
 
-- [Wiki](https://github.com/roileaf/dicer/wiki): guides, settings reference, troubleshooting
+- [Wiki](https://github.com/roileaf/dicer/wiki): written for Dicer 1, so parts of it do not apply to
+  Dicer 2
 - [Changelog](CHANGELOG.md)
 - [Report a bug or ask for a feature](https://github.com/roileaf/dicer/issues)
-- For module and macro authors: [Dice So Nice compatibility](https://github.com/roileaf/dicer/wiki/Dice-So-Nice-Compatibility)
-  and [API](https://github.com/roileaf/dicer/wiki/API)
+- For module authors: [THEME-API.md](THEME-API.md) adds themes to Dicer. For dice and rolls use the
+  [Dice So Nice API](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/api/integration/)
 - Building Dicer or contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Credits
 
-- [Dice So Nice](https://gitlab.com/riccisi/foundryvtt-dice-so-nice) and its contributors, whose API
-  Dicer keeps working (see above).
+- [Dice So Nice](https://gitlab.com/riccisi/foundryvtt-dice-so-nice), its authors and contributors.
+  It brought 3D dice to Foundry in 2020, Dicer runs on it, and version 7.0 added much of what Dicer 2
+  is built with. If you like 3D dice in Foundry, please consider supporting Dice So Nice too.
 - **Sherp**, for 17 of the built-in themes.
-- [Rapier](https://rapier.rs) (physics) and [three.js](https://threejs.org) (3D), which Dicer is
-  built on.
+- [three.js](https://threejs.org), which draws the dice.
 - Everyone who tested Dicer, reported bugs and sent videos.
 
 ## License

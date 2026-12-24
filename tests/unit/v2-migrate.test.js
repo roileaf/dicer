@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BUILTIN_THEMES } from '../../src/themes/themes.js';
+import { dsnAppearance } from '../../src/v2/themes/dsn-look.js';
+import { carryThemes, DONE_FLAG, PROFILE } from '../../src/v2/themes/migrate.js';
+
+const look = (id) => dsnAppearance(BUILTIN_THEMES.find((t) => t.id === id));
+const ref = (theme) => ({ theme, appearance: null, colorset: null, look: null, system: null });
+
+function setup(v1, dsn = {}) {
+  const flags = { dicer: v1 ? { appearance: v1 } : {}, 'dice-so-nice': dsn };
+  const user = {
+    id: 'u1',
+    flags,
+    getFlag: (s, k) => flags[s]?.[k],
+    setFlag: vi.fn(async (s, k, v) => {
+      const old = flags[s][k];
+      flags[s][k] = old && typeof old === 'object' ? { ...old, ...v } : v;
+    }),
+    unsetFlag: vi.fn(async (s, k) => void delete flags[s][k]),
+  };
+  const notify = vi.fn();
+  const socket = { emit: vi.fn() };
+  return { user, dsn, notify, run: () => carryThemes({ user, socket, notify }) };
+}
+
+describe('carrying a Dicer 1 theme into DsN', () => {
+  it('makes the picked theme the DsN look, once', async () => {
+    const t = setup({ global: { ...ref('verdant'), chosen: true } });
+    expect(await t.run()).toBe(true);
+    expect(t.dsn.appearance).toEqual(look('verdant'));
+    expect(t.dsn.saved).toEqual({ appearance: true, sfx: false });
+    expect(t.dsn.saves).toBeUndefined();
+    expect(t.notify.mock.calls).toEqual([['Carried', { name: 'Verdant' }]]);
+    t.dsn.appearance = { global: { material: 'metal' } };
+    expect(await t.run()).toBe(false);
+    expect(t.dsn.appearance).toEqual({ global: { material: 'metal' } });
+  });
+
+  it('reads the older `look` id and a deliberate default', async () => {
+    const old = setup({ global: { look: 'jade-marble' } });
+    await old.run();
+    expect(old.dsn.appearance).toEqual(look('jade-marble'));
+    const chosen = setup({ global: { ...ref('default'), chosen: true } });
+    await chosen.run();
+    expect(chosen.dsn.appearance).toEqual(look('default'));
+  });
+
+  it('keeps the earlier DsN look and the other profiles', async () => {
+    const before = { global: { material: 'metal' }, d6: { colorset: 'fire' } };
+    const t = setup({ global: ref('verdant') }, { appearance: before, saves: { Mine: { a: 1 } } });
+    await t.run();
+    expect(t.dsn.appearance).toEqual(look('verdant'));
+    expect(t.dsn.saves).toEqual({ Mine: { a: 1 }, [PROFILE]: { appearance: before } });
+    expect(t.notify).toHaveBeenCalledWith('CarriedProfile', { profile: PROFILE });
+  });
+
+  it('carries the themes picked per die type', async () => {
+    const t = setup({ global: ref('verdant'), d20: ref('celestial'), d10: ref('obsidian') });
+    await t.run();
+    expect(t.dsn.appearance).toEqual({
+      ...look('verdant'),
+      d20: look('celestial').d20,
+      d10: look('obsidian').global,
+    });
+  });
+
+  it('puts a die type theme over the DsN look when no main theme was picked', async () => {
+    const before = { global: { material: 'metal' } };
+    const t = setup({ global: ref('default'), d6: ref('verdant') }, { appearance: before });
+    await t.run();
+    expect(t.dsn.appearance).toEqual({ ...before, d6: look('verdant').global });
+  });
+
+  it('leaves the DsN look alone when nothing can be carried', async () => {
+    for (const global of [
+      ref('default'),
+      { ...ref('verdant'), colorset: 'fire' },
+      { appearance: { body: {} } },
+      ref('user.u1.mine'),
+    ]) {
+      const t = setup({ global }, { appearance: { global: { material: 'metal' } } });
+      expect(await t.run()).toBe(false);
+      expect(t.dsn).toEqual({ appearance: { global: { material: 'metal' } } });
+      expect(t.user.getFlag('dicer', DONE_FLAG)).toBe(true);
+      expect(t.notify).toHaveBeenCalledTimes(global.theme === 'user.u1.mine' ? 1 : 0);
+    }
+  });
+
+  it('does not replace a Dicer theme already picked in Dicer 2', async () => {
+    const t = setup({ global: ref('verdant') }, { appearance: look('obsidian') });
+    expect(await t.run()).toBe(false);
+    expect(t.dsn.appearance).toEqual(look('obsidian'));
+  });
+
+  it('writes nothing for a player who never used Dicer 1', async () => {
+    const t = setup(null);
+    expect(await t.run()).toBe(false);
+    expect(t.user.setFlag).not.toHaveBeenCalled();
+  });
+
+  it('tries again next time when saving fails', async () => {
+    const t = setup({ global: ref('verdant') });
+    t.user.setFlag.mockRejectedValueOnce(new Error('offline'));
+    await expect(t.run()).rejects.toThrow('offline');
+    expect(await t.run()).toBe(true);
+    expect(t.dsn.appearance).toEqual(look('verdant'));
+  });
+});

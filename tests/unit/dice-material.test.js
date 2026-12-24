@@ -421,7 +421,7 @@ test('resin: environment refraction, no transmission pass', () => {
   const sh = patched(m);
   const fs = sh.fragmentShader;
   const block = fs.slice(fs.indexOf('#ifdef DICER_RESIN'));
-  expect(block).toContain('textureCubeUV( envMap');
+  expect(block).toContain('DC_ENV( dcRwOut');
   expect(block).toContain('refract(');
   expect(block).toContain('uResinDensity');
   // the refracted base goes behind the specular/clearcoat terms
@@ -636,7 +636,7 @@ test('resin coin: a per-shape density boost (uniform), dice keep density 1', () 
 test('interior: the inner light reuses the up-facing environment sample of the floor term', () => {
   const fs = patched(make(nebula())).fragmentShader;
   expect(fs).toContain('dcILight = dcRup * envMapIntensity');
-  const ups = fs.match(/textureCubeUV\( envMap, envMapRotation \* vec3\( 0\.0, 1\.0, 0\.0 \)/g);
+  const ups = fs.match(/DC_ENV\( vec3\( 0\.0, 1\.0, 0\.0 \)/g);
   expect(ups).toHaveLength(1);
 });
 
@@ -1000,16 +1000,16 @@ test('interiorChunk output is unchanged', async () => {
   const { createHash } = await import('node:crypto');
   const { interiorChunk, INTERIOR_PARS, INTERIOR_MARCH } = await import('../../src/render/shaders/interior.js');
   const h = (x) => createHash('sha256').update(x).digest('hex').slice(0, 16);
-  // sha256 prefixes of [pars, main], taken at the base commit (before the exports were added)
+  // sha256 prefixes of [pars, main]; main changed when the environment lookup became DC_ENV
   const BASE = {
-    liquid: ['a38ee2ef70aa3254', 'f6954184a5c938a9'],
-    glitter: ['0ce31e051b620718', 'f6954184a5c938a9'],
-    swirl: ['db982d8ba221b80c', 'f6954184a5c938a9'],
-    nebula: ['0182401ce4351775', 'f6954184a5c938a9'],
-    'shape:star': ['7c57e53538518e1f', 'f6954184a5c938a9'],
-    'shape:heart': ['9bd78f6d8deaff6f', 'f6954184a5c938a9'],
-    'shape:skull': ['21a4e6bfdc5c6490', 'f6954184a5c938a9'],
-    'shape:sphere': ['ab073cd43c43888d', 'f6954184a5c938a9'],
+    liquid: ['a38ee2ef70aa3254', '7cad5b498a9ee753'],
+    glitter: ['0ce31e051b620718', '7cad5b498a9ee753'],
+    swirl: ['db982d8ba221b80c', '7cad5b498a9ee753'],
+    nebula: ['0182401ce4351775', '7cad5b498a9ee753'],
+    'shape:star': ['7c57e53538518e1f', '7cad5b498a9ee753'],
+    'shape:heart': ['9bd78f6d8deaff6f', '7cad5b498a9ee753'],
+    'shape:skull': ['21a4e6bfdc5c6490', '7cad5b498a9ee753'],
+    'shape:sphere': ['ab073cd43c43888d', '7cad5b498a9ee753'],
   };
   for (const [k, [pars, main]] of Object.entries(BASE)) {
     const [t, sh] = k.split(':');

@@ -1,0 +1,307 @@
+import { Color, Vector3 } from 'three';
+import { ELEMENTS } from '../../effects/elements.js';
+import { BURSTS } from '../../effects/library/bursts.js';
+import { CATALOGUE } from '../../effects/library/catalogue.js';
+import { DIE_EFFECTS } from '../../effects/library/die-effects.js';
+import { localScaleOf } from '../materials/bodies.js';
+import { GROUP } from '../sounds/register.js';
+import { tierConfig } from '../quality/state.js';
+import { reducedMotion, stageOf } from './stage.js';
+
+export const EFFECTS = Object.freeze({ ...DIE_EFFECTS, ...CATALOGUE, ...BURSTS });
+export const TRAIL_ID = 'DicerTrail';
+export const SPARKS_ID = 'DicerImpactSparks';
+export const sfxId = (id) => `Dicer.${id}`;
+
+const ROLE_DAMAGE = Object.freeze({ ice: 'cold' });
+const TRAIL_REST_MS = 600;
+const TRAIL_MAX_MS = 12000;
+const SPARKS_MS = 450;
+const SHAKE_PX = 6;
+
+export const SPARK_STRENGTH = 0.9;
+
+export function damageTypeOf(dicemesh) {
+  const role = dicemesh?.die?.role;
+  if (typeof role !== 'string' || role === 'basic') return null;
+  return ROLE_DAMAGE[role] ?? role;
+}
+
+export function v1Die(dicemesh, stage, { real = false } = {}) {
+  const position = new Vector3();
+  const world = new Vector3();
+  const sync = () => stage.toStage((dicemesh.parent ?? dicemesh).getWorldPosition(world), position);
+  sync();
+  const radius = 1 / localScaleOf(dicemesh.geometry) / stage.scale;
+  const proxy = {
+    isMesh: true,
+    geometry: { boundingSphere: { radius } },
+    updateWorldMatrix() {},
+    getWorldScale: (v) => v.set(1, 1, 1),
+  };
+  const outer = {
+    position,
+    get visible() {
+      return dicemesh.visible;
+    },
+    set visible(v) {
+      dicemesh.visible = v;
+    },
+    get parent() {
+      return stage.group;
+    },
+    traverse: (fn) => fn(proxy),
+  };
+  return {
+    outer,
+    inner: real ? dicemesh : proxy,
+    type: dicemesh.die?.type,
+    value: dicemesh.die?.result,
+    damageType: damageTypeOf(dicemesh),
+    appearance: null,
+    trail: 1,
+    sync,
+  };
+}
+
+export function fxUniforms(dicemesh) {
+  if (!dicemesh.material?.userData?.uniforms?.uFxTint) return null;
+  return dicemesh.die?.isolateMaterial()?.userData.uniforms ?? null;
+}
+
+export function shake(amount, ms, layer = globalThis.game?.dice3d?.canvas) {
+  const amp = SHAKE_PX * Math.min(1, Math.max(0, Number(amount) || 0));
+  if (!layer?.animate || !(amp > 0) || !(ms > 0) || reducedMotion()) return;
+  const frames = [];
+  const n = Math.max(4, Math.round(ms / 40));
+  const seed = Math.random() * 6.283;
+  for (let i = 0; i <= n; i++) {
+    const k = 1 - i / n;
+    const a = amp * k * k * Math.sin(i * 3.6 + seed);
+    const dir = i * 0.9 + seed * 1.7;
+    frames.push({
+      transform: `translate(${(a * Math.cos(dir)).toFixed(2)}px, ${(a * Math.sin(dir)).toFixed(2)}px)`,
+    });
+  }
+  frames[n] = { transform: 'translate(0px, 0px)' };
+  // added to the transform another package may have on the layer
+  layer.animate(frames, { duration: ms, composite: 'add' });
+}
+
+export function effectContext(sfx, mod, stage, die, effect = {}) {
+  const d = mod.defaults ?? {};
+  const num = (v, fallback) => (Number.isFinite(v) ? v : fallback);
+  let color;
+  try {
+    color = new Color(effect.color ?? d.color ?? '#ffffff');
+  } catch {
+    color = new Color('#ffffff');
+  }
+  return {
+    scene: stage.group,
+    camera: sfx.box.camera,
+    die,
+    position: die.outer.position.clone(),
+    color,
+    intensity: num(effect.intensity, num(d.intensity, 1)),
+    duration: Math.max(0, num(effect.duration, num(d.duration, 1000))),
+    options: { ...effect },
+    get particles() {
+      return stage.particles;
+    },
+    tier: tierConfig(),
+    isolate: (target) => (target === die ? fxUniforms(sfx.dicemesh) : null),
+    shake: (amount, ms) => shake(amount, ms),
+    reducedMotion: reducedMotion(),
+    setting: () => undefined,
+    box: null,
+  };
+}
+
+export function effectClass(DiceSFX, mod, name) {
+  return class extends DiceSFX {
+    static id = sfxId(mod.id);
+    static specialEffectName = name;
+    static group = GROUP;
+
+    async play() {
+      this.stage = stageOf(this.box);
+      const die = v1Die(this.dicemesh, this.stage, { real: Object.hasOwn(DIE_EFFECTS, mod.id) });
+      try {
+        this.handle = mod.start(effectContext(this, mod, this.stage, die));
+      } catch (err) {
+        console.warn(`dicer: effect "${mod.id}" failed to start`, err);
+        this.handle = null;
+      }
+      if (typeof this.handle?.update === 'function') return true;
+      this.destroyed = true;
+      return false;
+    }
+
+    render() {
+      const now = performance.now();
+      this.stage.tick(now);
+      let alive = false;
+      try {
+        alive = this.handle?.update(now) === true;
+      } catch (err) {
+        console.warn(`dicer: effect "${mod.id}" failed`, err);
+      }
+      if (!alive) this.destroy();
+    }
+
+    destroy() {
+      const handle = this.handle;
+      this.handle = null;
+      try {
+        handle?.stop?.();
+      } catch (err) {
+        console.warn(`dicer: effect "${mod.id}" failed to stop`, err);
+      }
+      this.destroyed = true;
+    }
+  };
+}
+
+const ownTrails = new WeakSet();
+
+/** The trail of a die: its damage type's, or with `lookOf` only the one its look names itself. */
+export function trailClass(DiceSFX, name, { id = TRAIL_ID, lookOf = null } = {}) {
+  return class extends DiceSFX {
+    static id = id;
+    static moments = ['throw'];
+    static specialEffectName = name;
+    static group = GROUP;
+
+    async play() {
+      this.stage = stageOf(this.box);
+      this.die = v1Die(this.dicemesh, this.stage);
+      const look = lookOf?.(this.dicemesh);
+      if (look?.trail) {
+        ownTrails.add(this.dicemesh);
+        this.die.appearance = look;
+      }
+      if (!(lookOf ? look?.trail : this.die.damageType) || reducedMotion()) {
+        this.destroyed = true;
+        return false;
+      }
+      this.dice = [this.die];
+      this.t0 = performance.now();
+      this.movedAt = this.t0;
+      this.last = this.die.outer.position.clone();
+      return true;
+    }
+
+    render() {
+      const now = performance.now();
+      this.die.sync();
+      // the look's own trail takes the place of the damage type's
+      if (!lookOf && ownTrails.has(this.dicemesh)) this.destroyed = true;
+      else if (this.die.outer.position.distanceToSquared(this.last) > 1e-6) {
+        this.movedAt = now;
+        this.last.copy(this.die.outer.position);
+        this.stage.trailFx.flight(this.dice, now);
+      }
+      this.stage.tick(now);
+      if (now - this.movedAt > TRAIL_REST_MS || now - this.t0 > TRAIL_MAX_MS) this.destroyed = true;
+    }
+
+    destroy() {
+      this.destroyed = true;
+    }
+  };
+}
+
+export function sparksClass(DiceSFX, name) {
+  return class extends DiceSFX {
+    static id = SPARKS_ID;
+    static moments = ['collide'];
+    static specialEffectName = name;
+    static group = GROUP;
+
+    async play() {
+      const hit = this.hit;
+      if (!hit?.position || hit.kind !== 'table' || reducedMotion()) {
+        this.destroyed = true;
+        return false;
+      }
+      this.stage = stageOf(this.box);
+      const strength = Number(hit.strength);
+      if (!(strength >= SPARK_STRENGTH)) {
+        this.destroyed = true;
+        return false;
+      }
+      this.t0 = performance.now();
+      this.stage.impactFx.impact({
+        speed: (this.stage.impactFx.minSpeed * strength) / SPARK_STRENGTH,
+        position: this.stage.toStage(hit.position),
+        dieKey: this.dicemesh.id,
+      });
+      return true;
+    }
+
+    render() {
+      const now = performance.now();
+      this.stage.tick(now);
+      if (now - this.t0 > SPARKS_MS) this.destroyed = true;
+    }
+
+    destroy() {
+      this.destroyed = true;
+    }
+  };
+}
+
+const TITLE = (id) =>
+  id.replace(/(^|-)([a-z])/g, (_m, dash, c) => (dash ? ' ' : '') + c.toUpperCase());
+
+export function effectName(id, localize = (k) => globalThis.game?.i18n?.localize(k) ?? k) {
+  const key = `DICER.V2.Effects.${id}`;
+  const text = localize(key);
+  return text && text !== key ? text : TITLE(id);
+}
+
+export function defaultLines() {
+  const lines = [
+    { diceType: 'd20', onResult: ['20'], specialEffect: sfxId('celebrate') },
+    { diceType: 'd20', onResult: ['1'], specialEffect: sfxId('fumble') },
+    { diceType: '*', onResult: ['*'], specialEffect: SPARKS_ID },
+  ];
+  const roles = {
+    fire: 'fire',
+    cold: 'frost',
+    ice: 'frost',
+    lightning: 'storm',
+    acid: 'acid',
+    necrotic: 'void',
+    radiant: 'vitality',
+    poison: 'poison',
+    thunder: 'sonic',
+    force: 'force',
+    psychic: 'mental',
+  };
+  for (const [role, element] of Object.entries(roles)) {
+    if (!ELEMENTS.includes(element)) continue;
+    lines.push({ diceType: '*', roles: [role], onResult: ['*'], specialEffect: TRAIL_ID });
+    lines.push({
+      diceType: 'd20',
+      roles: [role],
+      onResult: ['20'],
+      specialEffect: sfxId(`burst-${element}`),
+    });
+  }
+  return lines;
+}
+
+export function registerEffects(dice3d, DiceSFX) {
+  const ids = [];
+  const add = (cls) => {
+    dice3d.addSFXMode(cls);
+    ids.push(cls.id);
+  };
+  for (const mod of Object.values(EFFECTS)) add(effectClass(DiceSFX, mod, effectName(mod.id)));
+  add(trailClass(DiceSFX, effectName('trail')));
+  add(sparksClass(DiceSFX, effectName('impact-sparks')));
+  dice3d.addSFXDefaults(defaultLines());
+  return ids;
+}

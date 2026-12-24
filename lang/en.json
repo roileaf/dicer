@@ -861,22 +861,22 @@
         "Mimic": "Mimic",
         "Slime": "Slime",
         "Dragonling": "Dragonling",
-      "Owl": "Owl",
-      "Frog": "Frog",
-      "Ghost": "Ghost",
-      "Mushroom": "Mushroom",
-      "Eye": "Floating eye",
-      "Golem": "Pebble golem",
-      "Cat": "Cat",
-      "Fox": "Fox",
-      "Lantern": "Paper lantern",
-      "Imp": "Imp",
-      "Robot": "Clockwork robot",
-      "Jester": "Jester doll",
-      "Raven": "Raven",
-      "Spider": "Jumping spider",
-      "Skull": "Floating skull",
-      "Drone": "Drone",
+        "Owl": "Owl",
+        "Frog": "Frog",
+        "Ghost": "Ghost",
+        "Mushroom": "Mushroom",
+        "Eye": "Floating eye",
+        "Golem": "Pebble golem",
+        "Cat": "Cat",
+        "Fox": "Fox",
+        "Lantern": "Paper lantern",
+        "Imp": "Imp",
+        "Robot": "Clockwork robot",
+        "Jester": "Jester doll",
+        "Raven": "Raven",
+        "Spider": "Jumping spider",
+        "Skull": "Floating skull",
+        "Drone": "Drone",
         "Color": "Colour",
         "Natural": "Natural colours",
         "NaturalHint": "Each pet in its own colours (a brown owl, a green frog...) instead of the colour you pick. Picking a colour turns this off.",
@@ -1616,6 +1616,67 @@
         "migrated": "Migrated",
         "off": "Not migrated: import is switched off"
       }
+    },
+    "V2": {
+      "NeedsDsn": "Dicer needs Dice So Nice: enable it in Manage Modules.",
+      "Surface": {
+        "felt": "Felt",
+        "wood": "Wood",
+        "stone": "Stone",
+        "metal": "Metal"
+      },
+      "Ambiance": {
+        "studio": "Studio"
+      },
+      "Material": {
+        "opaque": "Opaque",
+        "metal": "Metal",
+        "marble": "Marble",
+        "pearl": "Pearl",
+        "iridescent": "Iridescent",
+        "gem": "Gemstone",
+        "wood": "Wood",
+        "stone": "Stone",
+        "bone": "Bone",
+        "resin": "Clear resin",
+        "jelly": "Jelly",
+        "JellyGlow": "Glow in the second colour",
+        "Style": "Style",
+        "Width": "Width",
+        "Suspended": "Suspended in the resin",
+        "StripHint": "A band along every edge of the die.",
+        "Hollow": "Hollow numbers",
+        "HollowHint": "Only the outline of each number is drawn, and the die shows through. The ink of the numbers is in Dice So Nice's Ink list.",
+        "Addon": "Add-on surface",
+        "AddonNone": "None"
+      },
+      "Ink": {
+        "enamel": "Enamel"
+      },
+      "Themes": {
+        "Menu": "Dicer themes",
+        "MenuLabel": "Browse themes",
+        "MenuHint": "Pick one of Dicer's dice themes for your dice. Dice So Nice draws the pictures and keeps the theme as your dice look.",
+        "Use": "Use as my dice",
+        "InUse": "Your dice",
+        "UseHint": "This replaces your dice look in Dice So Nice. You can still change every part of it there.",
+        "Applied": "Your dice are now {name}.",
+        "Carried": "Dicer 2 kept your theme: {name}.",
+        "CarriedProfile": "Your earlier Dice So Nice look is saved as the profile \"{profile}\" in Dice So Nice's settings, under Profiles & Data.",
+        "NotCarried": "Dicer 2 can't find one of the themes you had in Dicer 1. It may come from a module that is switched off now. Pick one under Browse themes in Dicer's settings.",
+        "NoPictures": "Your 3D dice are hidden, so the themes have no pictures.",
+        "Settings": "Dice So Nice's dice settings",
+        "Stub": "This theme loads when you pick it.",
+        "LoadFailed": "{name} could not be loaded."
+      },
+      "Effects": {
+        "trail": "Elemental trail",
+        "impact-sparks": "Impact sparks"
+      },
+      "Quality": {
+        "Hint": "Auto starts at High and steps down when rolls stay slow, remembering it for next time. Lower tiers draw the insides of resin dice with fewer steps and fewer particles. Dice So Nice's own display quality stays in its Display settings."
+      },
+      "Icons": "d20 icons"
     }
   }
 }

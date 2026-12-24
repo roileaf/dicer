@@ -1,0 +1,152 @@
+import {
+  DiceLabelInk,
+  DiceMaterial,
+  DiceSFX,
+  DiceSystem,
+  TabletopObject,
+} from 'dice-so-nice/api.js';
+import { registerEffects } from './effects/classes.js';
+import {
+  petVolumeOfDie,
+  petVolumeOfUser,
+  registerThemeApi,
+} from './api/register.js';
+import {
+  celebrationReaction,
+  createReactions,
+  createThemeFinder,
+  registerReactions,
+} from './effects/reactions.js';
+import { registerLighting } from './lighting.js';
+import { registerBodies } from './materials/bodies.js';
+import { registerInks } from './materials/inks.js';
+import { registerInsideMotion, registerResin } from './materials/resin.js';
+import { registerLaunch } from './pets/launch.js';
+import { createPets, registerPets } from './pets/pets.js';
+import { openPetWindow, registerPetWindow } from './pets/window.js';
+import { registerQuality } from './quality/controller.js';
+import { registerSounds } from './sounds/register.js';
+import { createVoices, registerVoiceSettings } from './sounds/voices.js';
+import { registerActorThemes } from './themes/actors.js';
+import { openThemeBrowser, refreshThemeBrowser, registerThemeBrowser } from './themes/browser.js';
+import {
+  chosenId,
+  createChoice,
+  registerChoice,
+  registerThemeSettings,
+} from './themes/choice.js';
+import { dsnAppearance } from './themes/dsn-look.js';
+import { defineFonts, preloadFonts, registerFonts } from './themes/fonts.js';
+import { registerIconSystems } from './themes/icons.js';
+import { themeById } from './themes/library.js';
+import { carryThemes } from './themes/migrate.js';
+
+export const DSN_ID = 'dice-so-nice';
+const MODULE = 'dicer';
+
+export function onDiceSoNiceReady(dice3d) {
+  try {
+    registerLighting(dice3d);
+  } catch (err) {
+    console.error('dicer: cannot register the studio lighting', err);
+  }
+  try {
+    registerSounds(dice3d);
+  } catch (err) {
+    console.error('dicer: cannot register the impact sounds', err);
+  }
+  try {
+    const react = celebrationReaction(DiceSFX, { voices, finder });
+    registerBodies(dice3d, DiceMaterial, react);
+    registerResin(dice3d, DiceMaterial, react);
+  } catch (err) {
+    console.error('dicer: cannot register the body materials', err);
+  }
+  try {
+    registerInks(dice3d, DiceLabelInk);
+  } catch (err) {
+    console.error('dicer: cannot register the number inks', err);
+  }
+  try {
+    registerIconSystems(dice3d, DiceSystem);
+  } catch (err) {
+    console.error('dicer: cannot register the d20 icons', err);
+  }
+  try {
+    registerEffects(dice3d, DiceSFX);
+  } catch (err) {
+    console.error('dicer: cannot register the effects', err);
+  }
+}
+
+async function startThemes(dice3d) {
+  const before = chosenId(game.user);
+  try {
+    const api = registerThemeApi(dice3d, DiceSystem, {
+      module: game.modules.get(MODULE),
+      choice,
+      finder,
+      refreshBrowser: refreshThemeBrowser,
+    });
+    Hooks.callAll('dicer.ready', api);
+  } catch (err) {
+    console.error('dicer: cannot set up the theme API', err);
+  }
+  try {
+    await carryThemes();
+  } catch (err) {
+    console.error('dicer: cannot carry over the Dicer 1 theme', err);
+  }
+  choice.start({ named: before, changed: chosenId(game.user) !== before });
+}
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+  onDiceSoNiceReady(dice3d);
+  startThemes(dice3d);
+});
+
+registerInsideMotion();
+registerQuality();
+const voices = createVoices();
+const finder = createThemeFinder();
+const choice = registerChoice(createChoice());
+const pets = registerPets(
+  TabletopObject,
+  Hooks,
+  createPets({
+    TabletopObject,
+    voices,
+    voiceOfUser: petVolumeOfUser,
+    voiceOfDie: petVolumeOfDie(finder),
+  }),
+);
+registerActorThemes();
+registerLaunch();
+const reactions = registerReactions(Hooks, createReactions());
+
+Hooks.once('init', () => {
+  defineFonts();
+  preloadFonts(registerFonts());
+  registerThemeSettings(choice);
+  registerThemeBrowser(game.settings, choice.use);
+  registerPetWindow();
+  registerVoiceSettings();
+  const module = game.modules.get(MODULE);
+  if (module)
+    module.api = {
+      openThemes: openThemeBrowser,
+      themeLook: (id) => {
+        const theme = themeById(id);
+        return theme ? dsnAppearance(theme) : null;
+      },
+      playEffect: reactions.play,
+      openPet: openPetWindow,
+      pets,
+    };
+});
+
+Hooks.once('ready', () => {
+  if (game.modules.get(DSN_ID)?.active) return;
+  if (game.user?.isGM)
+    ui.notifications.error(game.i18n.localize('DICER.V2.NeedsDsn'), { permanent: true });
+});
