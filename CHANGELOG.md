@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.28
+
+- **PF2e saves show their dice to everyone.** With PF2e Toolbelt's Target Helper, a save rolled from a card's save button showed its dice on the GM's screen only, even when the roll was public. Toolbelt rolls those saves on the GM's side and asks the dice module to show them everywhere; Dicer showed them on that one screen. Now a public save shows for every player, a private one shows to the GMs (other players get ghost dice if that setting is on), as with Dice So Nice. Thanks to DM Joester for the report.
+
 ## 1.5.27
 
 - **The d4 shows its result.** A d4 is read from the face on the table, but each face had one number in its middle, so the result was hidden underneath. The classic d4 now carries three numbers per face, one at each corner, like a printed d4: the number at the top point is your roll, on every face you can see. The crystal d4 and the other dice are unchanged. Thanks to the player who pointed it out.
