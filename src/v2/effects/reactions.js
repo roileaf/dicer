@@ -4,7 +4,7 @@ import { BUILTIN_THEMES } from '../../themes/themes.js';
 import { settingDefaults } from '../materials/defaults.js';
 import { dsnLook } from '../themes/dsn-look.js';
 import { effectContext, EFFECTS, v1Die } from './classes.js';
-import { stageOf } from './stage.js';
+import { photosensitive, stageOf } from './stage.js';
 
 const sorted = (o) =>
   Object.fromEntries(Object.entries(o ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -104,7 +104,7 @@ export function createReactions({
   function play(dice, effect) {
     const box = getBox();
     const mod = EFFECTS[effect?.id];
-    if (!box || !mod || !dice) return false;
+    if (!box || !mod || !dice || photosensitive()) return false;
     const stage = stageOf(box);
     const die = v1Die(dice, stage, { real: Object.hasOwn(DIE_EFFECTS, mod.id) });
     let handle = null;

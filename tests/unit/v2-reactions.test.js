@@ -56,7 +56,10 @@ function dieOf(box, look, { asRoll = false, filled = false } = {}) {
   return mesh;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('v2 theme celebrations from the dice events (DsN 5.5)', () => {
   const index = themeIndex();
@@ -132,6 +135,25 @@ describe('v2 theme celebrations from the dice events (DsN 5.5)', () => {
       id: 'glow-pulse',
       color: '#c04dff',
     });
+  });
+
+  it('draws no celebration in Foundry`s Photosensitivity Mode, but keeps its sound', () => {
+    const box = board();
+    let on = true;
+    const get = vi.fn(() => on);
+    vi.stubGlobal('game', { settings: { get } });
+    const voices = { effect: vi.fn() };
+    const reactions = createReactions({ index, getBox: () => box, voices });
+    const dice = dieOf(box, dsnAppearance(theme('galaxy-nebula')).global);
+    reactions.onResult({ dice, type: 'd20', result: 20 });
+    expect(get).toHaveBeenCalledWith('core', 'photosensitiveMode');
+    expect(reactions.running).toBe(0);
+    expect(dice.userData.animated).toBeUndefined();
+    expect(voices.effect).toHaveBeenCalledTimes(1);
+    expect(reactions.play(dice, { id: 'light-burst' })).toBe(false);
+    on = false;
+    reactions.onResult({ dice, type: 'd20', result: 20 });
+    expect(reactions.running).toBe(1);
   });
 
   it('plays the celebration on the die, keeps DsN drawing while it runs, and ends with it', () => {

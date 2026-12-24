@@ -24,6 +24,15 @@ export function reducedMotion() {
   }
 }
 
+// Foundry's Photosensitivity Mode. DsN checks it for its effect classes, not for what we play from its hooks
+export function photosensitive() {
+  try {
+    return !!globalThis.game?.settings?.get('core', 'photosensitiveMode');
+  } catch {
+    return false;
+  }
+}
+
 export function stageScale(box) {
   const edge = Number(box?.dicefactory?.baseScale);
   return edge > 0 ? edge / V1_D6_EDGE : 1;
