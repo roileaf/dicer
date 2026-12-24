@@ -8,7 +8,6 @@ const SAME_FRAME_MS = 0.5;
 const known = (tier) => TIER_ORDER.includes(tier);
 
 export function createQualityControl({
-  getDice3d = () => globalThis.game?.dice3d,
   getSetting = (key) => globalThis.game.settings.get(MODULE, key),
   setSetting = (key, value) => globalThis.game.settings.set(MODULE, key, value),
   notify = (message) => globalThis.ui?.notifications?.info(message),
@@ -39,14 +38,7 @@ export function createQualityControl({
     return TIER_ORDER[Math.min(TIER_ORDER.indexOf(base), ceiling ?? TIER_ORDER.length - 1)];
   }
 
-  async function apply() {
-    const changed = setTier(wanted());
-    if (changed) getDice3d()?.DiceFactory?.disposeCachedMaterials?.();
-    return changed;
-  }
-
-  let pending = Promise.resolve();
-  const schedule = () => (pending = pending.then(apply, apply));
+  const apply = () => setTier(wanted());
 
   function drop() {
     const at = TIER_ORDER.indexOf(currentTier());
@@ -58,18 +50,17 @@ export function createQualityControl({
       notified = true;
       notify(localize('DICER.Quality.Dropped'));
     }
-    schedule();
+    apply();
   }
 
   return {
     get tier() {
       return currentTier();
     },
-    start: schedule,
-    settled: () => pending,
+    start: apply,
     refresh() {
       ceiling = null;
-      return schedule();
+      return apply();
     },
     onFrame() {
       const t = now();

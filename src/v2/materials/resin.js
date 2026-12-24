@@ -16,7 +16,7 @@ import {
   FX_PARS,
 } from '../../render/shaders/bodies.js';
 import { interiorChunk, SHAPE_ROT } from '../../render/shaders/interior.js';
-import { tierConfig } from '../quality/state.js';
+import { interiorSteps, tierConfig } from '../quality/state.js';
 import {
   addDetailSettings,
   addDetailUniforms,
@@ -207,10 +207,10 @@ export function resinGlsl(a, diceType = 'd20') {
     const interior = p.interior ?? interiorChunk(a.interior.type, a.interior.shape);
     defines.push(
       '#define DICER_INTERIOR',
-      `#define DICER_STEPS ${flags().interiorSteps}`,
+      '#define DICER_STEPS uDcSteps',
       ...Object.keys(p.defines ?? {}).map((d) => `#define ${d}`),
     );
-    pars = interior.pars;
+    pars = `uniform int uDcSteps;\n${interior.pars}`;
     lighting = lighting.replace(INTERIOR_HOOK, interior.main);
     Object.assign(uniforms, {
       uInteriorColors: {
@@ -227,6 +227,7 @@ export function resinGlsl(a, diceType = 'd20') {
 }
 
 export function patchResinShader(shader, glsl) {
+  shader.uniforms.uDcSteps = interiorSteps;
   shader.vertexShader = after(
     after(shader.vertexShader, 'common', VERTEX_PARS + VERTEX_CAM_PARS),
     'begin_vertex',
