@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.0
+
+**Dicer now runs on Dice So Nice, and needs version 7.0 or later.** Dicer 1 was its own dice engine and replaced Dice So Nice. Dicer 2 is an add-on for it: Dice So Nice throws and draws the dice, and Dicer brings its looks, effects, sounds and pets.
+
+### Before you update
+
+- **Install Dice So Nice 7.0 or later and enable it with Dicer.** Without it you get no 3D dice.
+- **Pick your theme again.** Your dice look now lives in Dice So Nice. Looks, custom themes, trigger rules and roll stats saved in Dicer 1 are not read. They are not deleted either.
+- **Your pet and its colour stay**, and so do the pet settings and the quality you chose. Drag the pet back to where you want it on the table. The raven, jumping spider, floating skull and drone are not in Dicer 2 yet; they show as a mimic.
+
+### What comes along
+
+- **The 39 themes**, in the new theme browser: open **Browse themes** in the module settings and press **Use as my dice**. You can then change every part of the look in Dice So Nice.
+- **Eleven materials** in Dice So Nice's own list, from clear resin with its living insides to jelly, gemstone and bone, plus glowing edges, hollow numbers, number inks, fonts and d20 icons.
+- **31 special effects** in Dice So Nice's effect list, with the elemental trails, the bursts on a natural 20 and the impact sparks. Players who never saved their special effects get the default ones; everyone else can add them there.
+- **The celebrations of the themes**, with their sounds. Turn them off per material with **Material special effects**, and hide those of other players with Dice So Nice's **Show other players' special effects**. With Foundry's Photosensitivity Mode on, only the sound plays. They need Dice So Nice's Realistic Lighting.
+- **Fifteen pets**, on Dice So Nice's table. They can be dragged when the dice board is in its own window too.
+- **Impact sounds** by material and table surface, and the studio lighting.
+
+### What is no longer in Dicer
+
+- **Dice So Nice has its own version of these:** dice looks per die type and per actor, a dice editor, dice trays and the roll area, throwing dice by hand, results decided by physics, and special effects with formulas.
+- **These are gone for now:** the chat dice bar, roll stats, JB2A animations, crit scenes, slow motion, roll filters, making and sharing your own Dicer themes, the pets' voice pitch, and pets that catch a die or get splatted by one.
+
+### For module authors
+
+- `game.dice3d` and the API are now those of Dice So Nice itself. Dicer's copy of the API is no longer loaded.
+- Dicer's theme API (`registerTheme` and the `dicer.ready` hook, in `THEME-API.md`) is not in Dicer 2.
+
 ## 1.4.14
 
 - **For module authors: a theme can quiet the dice pets.** A registered theme can set `pets: { volume }` (0 to 1). It scales the pets' voices that answer a roll of dice wearing that theme (the "ooh?", the reaction, the cheer, an elemental yelp), on top of the player's own pet volume, for packs whose sets play their own sounds on a crit. Petting and the other sounds that answer no roll are unchanged, and the pets still move. When a roll mixes themes the quietest wins. It applies only where the viewer gets the theme's effects. Nothing changes for players or for a theme that does not set it.

@@ -14,7 +14,7 @@ describe('build (v2)', () => {
 
   it('declares Dice So Nice as a required module', () => {
     const manifest = JSON.parse(readFileSync('module.json', 'utf8'));
-    expect(manifest.relationships.requires).toContainEqual({ id: 'dice-so-nice', type: 'module' });
+    expect(manifest.relationships.requires).toContainEqual({ id: 'dice-so-nice', type: 'module', compatibility: { minimum: '7.0' } });
   });
 
   it('bundles no copy of three.js and imports DsN files by relative paths', () => {

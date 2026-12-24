@@ -18,9 +18,9 @@ npm i
 npm run build
 ```
 
-Vite builds `src/main.js` into `dist/dicer.js`, which `module.json` loads. The physics worker, the Rapier wasm and the lazy chunks are emitted next to it. `api.js` is not bundled: it ships beside `module.json` and is imported at runtime.
+Vite builds `src/v2/main.js` into `dist/dicer.js`, which `module.json` loads. `three` and `dice-so-nice/api.js` are not bundled: they come from Dice So Nice at runtime. `src/main.js` is the entry of Dicer 1, which is no longer built; Dicer 2 reuses much of its code.
 
-To try the build, put the repository (or a link to it) in Foundry's `Data/modules/dicer` folder and enable the module in a world. **Dice So Nice must be disabled.** If it is active, Dicer registers nothing and shows the GM a one-time notice.
+To try the build, put the repository (or a link to it) in Foundry's `Data/modules/dicer` folder and enable the module in a world. **Dice So Nice 7.0 or later must be enabled too.** Without it, Dicer only shows the GM a notice.
 
 `dist/` is git-ignored; the release workflow builds it.
 

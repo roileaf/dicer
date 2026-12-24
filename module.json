@@ -1,8 +1,8 @@
 {
   "id": "dicer",
   "title": "Dicer",
-  "description": "3D dice that tumble and land on your real roll, for everyone at once. Design your own dice, watch fire damage burn, and get a little pet that cheers you on. A lighter alternative to Dice So Nice that keeps its API working, with thanks to Dice So Nice and its contributors.",
-  "version": "1.4.14",
+  "description": "Looks, effects, sounds and pets for Dice So Nice. Pick from 39 dice themes, watch damage dice trail fire, frost and lightning, and get a little pet that cheers you on. Requires Dice So Nice 7.0 or later.",
+  "version": "2.0.0",
   "socket": true,
   "compatibility": {
     "minimum": "14",
@@ -32,7 +32,10 @@
     "requires": [
       {
         "id": "dice-so-nice",
-        "type": "module"
+        "type": "module",
+        "compatibility": {
+          "minimum": "7.0"
+        }
       }
     ]
   }
