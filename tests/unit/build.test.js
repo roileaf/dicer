@@ -615,7 +615,9 @@ describe('build', () => {
     // (57,659 -> 57,856), 2026-12-20.
     // PF2e Toolbelt saves seen by everyone (animateRoll syncs a public, gm or blind messageMode, like
     // Dice So Nice 6): owner approved +123 B (57,856 -> 57,979), 2026-12-24.
-    expect(growth).toBeLessThanOrEqual(57_979);
+    // A save already thrown here is not thrown again by Toolbelt's copy (dice3d.js ownSave; the rest is in
+    // the lazy hand chunk): owner approved +157 B (57,979 -> 58,136), 2026-12-24.
+    expect(growth).toBeLessThanOrEqual(58_136);
   });
   it('ships no sourcemaps in dist/ (they are made only for scripts/bundle-report.mjs)', () => {
     const maps = readdirSync('dist', { recursive: true }).filter((f) => String(f).endsWith('.map'));
