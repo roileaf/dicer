@@ -92,6 +92,18 @@ float dcChord( vec3 p, vec3 d, out vec3 radii ) {
 	float c = dot( sp, sp ) - 1.0;
 	return max( ( - b + sqrt( max( b * b - a * c, 0.0 ) ) ) / a, 0.0 );
 }
+
+// The environment towards the world direction dir. three r188 (Dice So Nice's copy) keeps the
+// PMREM in a cube map, r184 (Dicer's own) in a 2D atlas. Macros, because envMap is declared
+// further down. dcEnvLight: the light of the scene, where the host has one (v2).
+#ifndef dcEnvLight
+#define dcEnvLight vec3( 1.0 )
+#endif
+#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+#define DC_ENV( dir, rough ) ( textureLod( envMap, envMapRotation * ( dir ), roughnessToMip( rough ) ).rgb * dcEnvLight )
+#elif defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+#define DC_ENV( dir, rough ) ( textureCubeUV( envMap, envMapRotation * ( dir ), rough ).rgb * dcEnvLight )
+#endif
 #endif
 `;
 
@@ -318,7 +330,7 @@ export const FX_EMISSIVE = /* glsl */ `
  *   reflects back up through the body (a second chord) and the rest refracts out at the
  *   ellipsoid normal;
  * - both directions, back in world space, sample scene.environment (the PMREM envMap) with
- *   textureCubeUV at the body roughness (the internal reflection one step rougher).
+ *   DC_ENV at the body roughness (the internal reflection one step rougher).
  *   Directions below the horizon see the surface the die rests on: a lit table of albedo
  *   uResinFloor under the up-facing environment (the studio's own lower hemisphere is a black
  *   backdrop, which would make every clear die read black over any scene);
@@ -358,11 +370,11 @@ export const RESIN_REFRACTION = /* glsl */ `
 		vec3 dcRwRefl = normalize( dcRm * dcRr );
 		// up-facing environment irradiance: the lit table below, and the interior's inner light
 		vec3 dcRup = vec3( 0.5 );
-	#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
-		dcRup = textureCubeUV( envMap, envMapRotation * vec3( 0.0, 1.0, 0.0 ), 1.0 ).rgb;
+	#ifdef DC_ENV
+		dcRup = DC_ENV( vec3( 0.0, 1.0, 0.0 ), 1.0 );
 		vec3 dcRfloor = uResinFloor * dcRup;
-		vec3 dcRe1 = textureCubeUV( envMap, envMapRotation * dcRwOut, material.roughness ).rgb;
-		vec3 dcRe2 = textureCubeUV( envMap, envMapRotation * dcRwRefl, min( material.roughness + 0.25, 1.0 ) ).rgb;
+		vec3 dcRe1 = DC_ENV( dcRwOut, material.roughness );
+		vec3 dcRe2 = DC_ENV( dcRwRefl, min( material.roughness + 0.25, 1.0 ) );
 		dcRe1 = mix( dcRe1, dcRfloor, smoothstep( 0.1, - 0.5, dcRwOut.y ) );
 		dcRe2 = mix( dcRe2, dcRfloor, smoothstep( 0.1, - 0.5, dcRwRefl.y ) );
 		dcRe1 *= envMapIntensity;

@@ -266,6 +266,21 @@ describe('v2 pets as DsN tabletop objects (DsN 5.7)', () => {
     expect(view.has('pointerup')).toBe(false);
   });
 
+  it('is dragged in the window of a detached board', async () => {
+    const page = pointerTarget();
+    const board = pointerTarget();
+    const dice3d = { ...dsn(), getTray: () => ({ detached: true, window: board }) };
+    const { pet, c } = await petOf('frog', { dice3d, extra: { view: page, canMove: true } });
+    rested(pet, c);
+    pet.object.emit(EVENT.CLICK, {});
+    expect(page.has('pointermove')).toBe(false);
+    board.fire('pointermove', { clientX: 100, clientY: 100 });
+    board.fire('pointermove', { clientX: 400, clientY: 300 });
+    expect(pet.object.position).toEqual({ x: 0.4, y: 0.3 });
+    board.fire('pointerup', {});
+    expect(board.has('pointermove')).toBe(false);
+  });
+
   it('another player`s pet can be petted, not moved', async () => {
     const view = pointerTarget();
     const saveSpot = vi.fn();

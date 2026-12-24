@@ -166,6 +166,7 @@ export function effectClass(DiceSFX, mod, name) {
 export function trailClass(DiceSFX, name) {
   return class extends DiceSFX {
     static id = TRAIL_ID;
+    static moments = ['throw'];
     static specialEffectName = name;
     static group = GROUP;
 
@@ -204,6 +205,7 @@ export function trailClass(DiceSFX, name) {
 export function sparksClass(DiceSFX, name) {
   return class extends DiceSFX {
     static id = SPARKS_ID;
+    static moments = ['collide'];
     static specialEffectName = name;
     static group = GROUP;
 
@@ -253,7 +255,7 @@ export function defaultLines() {
   const lines = [
     { diceType: 'd20', onResult: ['20'], specialEffect: sfxId('celebrate') },
     { diceType: 'd20', onResult: ['1'], specialEffect: sfxId('fumble') },
-    { diceType: '*', onResult: ['*'], moment: 'collide', specialEffect: SPARKS_ID },
+    { diceType: '*', onResult: ['*'], specialEffect: SPARKS_ID },
   ];
   const roles = {
     fire: 'fire',
@@ -270,10 +272,10 @@ export function defaultLines() {
   };
   for (const [role, element] of Object.entries(roles)) {
     if (!ELEMENTS.includes(element)) continue;
-    lines.push({ diceType: '*', role, onResult: ['*'], moment: 'throw', specialEffect: TRAIL_ID });
+    lines.push({ diceType: '*', roles: [role], onResult: ['*'], specialEffect: TRAIL_ID });
     lines.push({
       diceType: 'd20',
-      role,
+      roles: [role],
       onResult: ['20'],
       specialEffect: sfxId(`burst-${element}`),
     });

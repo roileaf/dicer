@@ -262,7 +262,8 @@ export function createPet({
 
   function onClick() {
     if (!present || setting('petClick', true) === false || now() < ignoreUntil) return;
-    const target = view.window ?? view;
+    // a detached Dice Board has its own browser window, and the pointer is in that one
+    const target = dice3d.getTray?.()?.window ?? view.window ?? view;
     let from = null;
     let dragged = false;
     const move = (event) => {

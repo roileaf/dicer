@@ -281,20 +281,22 @@ describe('v2 effects as DsN effect classes (DsN 5.6)', () => {
     });
     expect(lines).toContainEqual({
       diceType: '*',
-      role: 'fire',
+      roles: ['fire'],
       onResult: ['*'],
-      moment: 'throw',
       specialEffect: TRAIL_ID,
     });
     expect(lines).toContainEqual({
       diceType: 'd20',
-      role: 'cold',
+      roles: ['cold'],
       onResult: ['20'],
       specialEffect: 'Dicer.burst-frost',
     });
-    expect(lines.filter((l) => l.moment === 'collide')).toEqual([
-      { diceType: '*', onResult: ['*'], moment: 'collide', specialEffect: SPARKS_ID },
-    ]);
+    expect(lines).toContainEqual({ diceType: '*', onResult: ['*'], specialEffect: SPARKS_ID });
+    // DsN 7 reads the moment from the class, not from the line
+    expect(lines.filter((l) => 'moment' in l || 'role' in l)).toEqual([]);
+    const classes = new Map(dice3d.addSFXMode.mock.calls.map(([cls]) => [cls.id, cls]));
+    expect(classes.get(TRAIL_ID).moments).toEqual(['throw']);
+    expect(classes.get(SPARKS_ID).moments).toEqual(['collide']);
     for (const l of lines.filter((x) => x.specialEffect.startsWith('Dicer.burst-')))
       expect(ELEMENTS).toContain(l.specialEffect.slice('Dicer.burst-'.length));
   });

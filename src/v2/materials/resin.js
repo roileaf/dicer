@@ -240,6 +240,7 @@ export function patchResinShader(shader, glsl) {
       glsl.defines.join('\n'),
       FRAGMENT_PARS,
       '#define dcRim 0.0',
+      '#define dcEnvLight environmentLight', // DsN declares it in every die's fragment shader
       FX_PARS,
       'uniform float uDcResinGain;',
       RESIN_UNIFORMS,

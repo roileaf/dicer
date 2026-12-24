@@ -159,6 +159,21 @@ describe('v2 resin, insides and jelly (DsN 5.1, 5.4)', () => {
     expect(f).toContain(tail.trim().slice(0, 200));
   });
 
+  it('reads the environment of three r188 and of r184, dimmed by the light of the scene', () => {
+    for (const look of [lookOf('resin', { inside: 'nebula' }), lookOf('jelly', {})]) {
+      const f = patchResinShader(physical(), resinGlsl(look)).fragmentShader;
+      const light = f.indexOf('#define dcEnvLight environmentLight');
+      expect(light).toBeGreaterThan(-1);
+      expect(light).toBeLessThan(f.indexOf('#ifndef dcEnvLight'));
+      expect(f).toMatch(
+        /defined\( ENVMAP_TYPE_PMREM \)\s+#define DC_ENV\([^\n]+textureLod\( envMap/,
+      );
+      expect(f).toMatch(
+        /defined\( ENVMAP_TYPE_CUBE_UV \)\s+#define DC_ENV\([^\n]+textureCubeUV\( envMap/,
+      );
+    }
+  });
+
   it('jelly: the same refraction, denser, rougher, with its rim glow and no inside', () => {
     const g = resinGlsl(lookOf('jelly', {}));
     expect(g.uniforms.uResinDensity.value).toBe(1.8);

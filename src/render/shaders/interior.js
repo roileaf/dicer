@@ -336,7 +336,7 @@ export const INTERIOR_MARCH = /* glsl */ `
 		vec2 dcIt = dcIVolume( dcIo, dcIrd );
 		if ( dcIt.y > dcIt.x ) {
 			dcIKey = normalize( normalize( transpose( dcRm ) * uKeyLightDir ) * dcIs );
-		#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+		#ifdef DC_ENV
 			dcILight = dcRup * envMapIntensity; // the resin block's up-facing sample
 		#else
 			dcILight = dcRup;
