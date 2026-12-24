@@ -1,5 +1,5 @@
 import { BUILTIN_THEMES } from '../../themes/themes.js';
-import { settingDefaults } from '../materials/defaults.js';
+import { REACTIONS_SETTING, settingDefaults } from '../materials/defaults.js';
 import { INK_SETTING_DEFAULTS } from '../materials/inks.js';
 import { dsnAppearance } from './dsn-look.js';
 import { PICTURE_TYPES, pictureQueue } from './pictures.js';
@@ -22,7 +22,9 @@ const equal = (a, b) =>
 function sameSettings(defaults, a = {}, b = {}) {
   const x = { ...defaults, ...a };
   const y = { ...defaults, ...b };
-  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => equal(x[k], y[k]));
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(
+    (k) => k === REACTIONS_SETTING || equal(x[k], y[k]),
+  );
 }
 
 function sameLook(theme, mine) {

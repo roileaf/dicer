@@ -1,10 +1,43 @@
 import { matchRule } from '../../effects/rules.js';
 import { DIE_EFFECTS } from '../../effects/library/die-effects.js';
 import { BUILTIN_THEMES } from '../../themes/themes.js';
-import { settingDefaults } from '../materials/defaults.js';
+import { REACTIONS_SETTING, settingDefaults } from '../materials/defaults.js';
 import { dsnLook } from '../themes/dsn-look.js';
+import { GROUP } from '../sounds/register.js';
 import { effectContext, EFFECTS, v1Die } from './classes.js';
 import { photosensitive, stageOf } from './stage.js';
+
+export const CELEBRATION_ID = 'DicerCelebration';
+
+function startEffect(sfx, mod, effect) {
+  const real = Object.hasOwn(DIE_EFFECTS, mod.id);
+  try {
+    const stage = stageOf(sfx.box);
+    const die = v1Die(sfx.dicemesh, stage, { real });
+    const handle = mod.start(effectContext(sfx, mod, stage, die, effect));
+    return typeof handle?.update === 'function' ? handle : null;
+  } catch (err) {
+    console.warn(`dicer: effect "${mod.id}" failed to start`, err);
+    return null;
+  }
+}
+
+function updateEffect({ id, handle }, now) {
+  try {
+    return handle.update(now) === true;
+  } catch (err) {
+    console.warn(`dicer: effect "${id}" failed`, err);
+    return false;
+  }
+}
+
+function stopEffect({ id, handle }) {
+  try {
+    handle.stop?.();
+  } catch (err) {
+    console.warn(`dicer: effect "${id}" failed to stop`, err);
+  }
+}
 
 const sorted = (o) =>
   Object.fromEntries(Object.entries(o ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -12,6 +45,7 @@ const lower = (v) => (typeof v === 'string' ? v.toLowerCase() : '');
 
 export function lookKey({ material, materialSettings, dice, label }) {
   const settings = { ...settingDefaults(material), ...materialSettings };
+  delete settings[REACTIONS_SETTING];
   return JSON.stringify([material, sorted(settings), lower(dice), lower(label)]);
 }
 
@@ -69,11 +103,72 @@ export function celebrationsFor(theme, type, result) {
   );
 }
 
+export function celebratingMaterials(themes = BUILTIN_THEMES) {
+  const ids = new Set();
+  for (const theme of themes) {
+    if (!theme.rules?.length) continue;
+    for (const a of [theme.appearance, ...Object.values(theme.perType ?? {})])
+      ids.add(dsnLook(a).material);
+  }
+  return ids;
+}
+
+export function celebrationClass(DiceSFX, { index = themeIndex(), voices = null } = {}) {
+  return class extends DiceSFX {
+    static id = CELEBRATION_ID;
+    static group = GROUP;
+    // DsN would skip the sound too: play() checks the mode itself and draws nothing
+    static IGNORE_PHOTOSENSITIVE_MODE = true;
+
+    async play() {
+      const { type, result } = this.dicemesh.die;
+      const theme = result == null ? null : themeOf(this.dicemesh, type, index);
+      this.running = [];
+      const draws = !photosensitive();
+      for (const rule of theme ? celebrationsFor(theme, type, result) : []) {
+        const sound = voices?.effectSound(rule.sound);
+        if (sound) this.playSound(sound);
+        const mod = EFFECTS[rule.effect.id];
+        const handle = draws ? startEffect(this, mod, rule.effect) : null;
+        if (handle) this.running.push({ id: mod.id, handle });
+      }
+      if (this.running.length) return true;
+      this.destroyed = true;
+      return false;
+    }
+
+    render() {
+      const now = performance.now();
+      stageOf(this.box).tick(now);
+      this.running = this.running.filter((r) => {
+        const alive = updateEffect(r, now);
+        if (!alive) stopEffect(r);
+        return alive;
+      });
+      if (!this.running.length) this.destroyed = true;
+    }
+
+    destroy() {
+      for (const r of this.running ?? []) stopEffect(r);
+      this.running = [];
+      this.destroyed = true;
+    }
+  };
+}
+
+export function celebrationReaction(DiceSFX, { voices = null } = {}) {
+  const specialEffect = celebrationClass(DiceSFX, { voices });
+  const materials = celebratingMaterials();
+  return (material) => {
+    if (materials.has(material.id)) material.addReaction({ formula: 'd*', specialEffect });
+    return material;
+  };
+}
+
+// plays one effect on a die outside a roll, for the module API
 export function createReactions({
-  index = themeIndex(),
   getBox = () => globalThis.game?.dice3d?.box,
   now = () => performance.now(),
-  voices = null,
 } = {}) {
   const running = [];
   let lastTick = -1;
@@ -93,11 +188,7 @@ export function createReactions({
 
   const end = (i) => {
     const [r] = running.splice(i, 1);
-    try {
-      r.handle.stop?.();
-    } catch (err) {
-      console.warn(`dicer: effect "${r.id}" failed to stop`, err);
-    }
+    stopEffect(r);
     hold(r.dice, -1);
   };
 
@@ -105,16 +196,9 @@ export function createReactions({
     const box = getBox();
     const mod = EFFECTS[effect?.id];
     if (!box || !mod || !dice || photosensitive()) return false;
-    const stage = stageOf(box);
-    const die = v1Die(dice, stage, { real: Object.hasOwn(DIE_EFFECTS, mod.id) });
-    let handle = null;
-    try {
-      handle = mod.start(effectContext({ box, dicemesh: dice }, mod, stage, die, effect));
-    } catch (err) {
-      console.warn(`dicer: effect "${mod.id}" failed to start`, err);
-    }
-    if (typeof handle?.update !== 'function') return false;
-    running.push({ dice, handle, id: mod.id, stage });
+    const handle = startEffect({ box, dicemesh: dice }, mod, effect);
+    if (!handle) return false;
+    running.push({ dice, handle, id: mod.id, stage: stageOf(box) });
     hold(dice, 1);
     return true;
   }
@@ -124,15 +208,6 @@ export function createReactions({
       return running.length;
     },
     play,
-    onResult({ dice, type, result }) {
-      if (result == null) return;
-      const theme = themeOf(dice, type, index);
-      if (!theme) return;
-      for (const rule of celebrationsFor(theme, type, result)) {
-        play(dice, rule.effect);
-        voices?.effect(rule.sound);
-      }
-    },
     onFrame() {
       if (!running.length) return;
       const t = now();
@@ -141,13 +216,7 @@ export function createReactions({
       for (let i = running.length - 1; i >= 0; i--) {
         const r = running[i];
         r.stage.tick(t);
-        let alive = false;
-        try {
-          alive = r.handle.update(t) === true;
-        } catch (err) {
-          console.warn(`dicer: effect "${r.id}" failed`, err);
-        }
-        if (!alive) end(i);
+        if (!updateEffect(r, t)) end(i);
       }
     },
     onDespawn({ dice }) {
@@ -157,7 +226,6 @@ export function createReactions({
 }
 
 export function registerReactions(hooks = globalThis.Hooks, reactions = createReactions()) {
-  hooks.on('diceSoNiceDiceResult', (event) => void reactions.onResult(event));
   hooks.on('diceSoNiceDiceFrame', () => void reactions.onFrame());
   hooks.on('diceSoNiceDiceDespawn', (event) => void reactions.onDespawn(event));
   return reactions;

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUILTIN_THEMES } from '../../src/themes/themes.js';
 import {
+  CELEBRATION_ID,
+  celebrationClass,
+  celebrationReaction,
   celebrationsFor,
   createReactions,
   lookKey,
@@ -9,8 +12,11 @@ import {
   themeIndex,
   themeOf,
 } from '../../src/v2/effects/reactions.js';
+import { registerBodies } from '../../src/v2/materials/bodies.js';
 import { settingDefaults } from '../../src/v2/materials/defaults.js';
+import { registerResin } from '../../src/v2/materials/resin.js';
 import { dsnAppearance } from '../../src/v2/themes/dsn-look.js';
+import { DiceMaterial, DiceSFX } from '../helpers/dsn-api.js';
 
 const theme = (id) => BUILTIN_THEMES.find((t) => t.id === id);
 
@@ -61,7 +67,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('v2 theme celebrations from the dice events (DsN 5.5)', () => {
+describe('v2 theme celebrations as material reactions', () => {
   const index = themeIndex();
 
   it('knows a die`s theme when DsN fills its settings with every default', () => {
@@ -137,42 +143,113 @@ describe('v2 theme celebrations from the dice events (DsN 5.5)', () => {
     });
   });
 
-  it('draws no celebration in Foundry`s Photosensitivity Mode, but keeps its sound', () => {
-    const box = board();
-    let on = true;
-    const get = vi.fn(() => on);
-    vi.stubGlobal('game', { settings: { get } });
-    const voices = { effect: vi.fn() };
-    const reactions = createReactions({ index, getBox: () => box, voices });
-    const dice = dieOf(box, dsnAppearance(theme('galaxy-nebula')).global);
-    reactions.onResult({ dice, type: 'd20', result: 20 });
-    expect(get).toHaveBeenCalledWith('core', 'photosensitiveMode');
-    expect(reactions.running).toBe(0);
-    expect(dice.userData.animated).toBeUndefined();
-    expect(voices.effect).toHaveBeenCalledTimes(1);
-    expect(reactions.play(dice, { id: 'light-burst' })).toBe(false);
-    on = false;
-    reactions.onResult({ dice, type: 'd20', result: 20 });
-    expect(reactions.running).toBe(1);
+  const voices = { effectSound: vi.fn((sound) => (sound ? `fx/${sound.builtin}.ogg` : null)) };
+  async function celebrate(box, dice, result = 20) {
+    const Celebration = celebrationClass(DiceSFX, { index, voices });
+    const sfx = new Celebration(box, dice);
+    dice.die.result = result;
+    return { sfx, played: await sfx.play() };
+  }
+
+  it('is a reaction of the materials a theme with celebrations wears, and only of those', () => {
+    const made = [];
+    const dice3d = { addMaterial: (m) => made.push(m) };
+    const react = celebrationReaction(DiceSFX, { voices });
+    registerBodies(dice3d, DiceMaterial, react);
+    registerResin(dice3d, DiceMaterial, react);
+    const worn = new Set(
+      BUILTIN_THEMES.filter((t) => t.rules.length).flatMap((t) =>
+        Object.values(dsnAppearance(t)).map((look) => look.material),
+      ),
+    );
+    expect(worn.size).toBeGreaterThan(1);
+    for (const m of made) {
+      expect(m.reactions.length, m.id).toBe(worn.has(m.id) ? 1 : 0);
+      if (!worn.has(m.id)) continue;
+      expect(m.reactions[0]).toMatchObject({ formula: 'd*', moment: 'result' });
+      expect(m.reactions[0].specialEffect.id).toBe(CELEBRATION_ID);
+    }
+    expect(new Set(made.flatMap((m) => m.reactions.map((r) => r.specialEffect))).size).toBe(1);
   });
 
-  it('plays the celebration on the die, keeps DsN drawing while it runs, and ends with it', () => {
+  it('knows the theme whatever DsN`s "Material special effects" checkbox says', () => {
+    const box = board();
+    const look = dsnAppearance(theme('gold-polished')).global;
+    for (const reactions of [true, false]) {
+      const materialSettings = { ...look.materialSettings, reactions };
+      expect(themeOf(dieOf(box, { ...look, materialSettings }), 'd20', index)?.id).toBe(
+        'gold-polished',
+      );
+    }
+  });
+
+  it('plays the celebration of the theme with its sound, and ends with it', async () => {
     const box = board();
     let t = 1000;
-    const reactions = createReactions({ index, getBox: () => box, now: () => t });
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+    const look = dsnAppearance(theme('galaxy-nebula')).global;
+    for (const result of [7, null]) {
+      const { sfx, played } = await celebrate(box, dieOf(box, look), result);
+      expect(played).toBe(false);
+      expect(sfx.sounds).toEqual([]);
+    }
+    expect((await celebrate(box, dieOf(box, { ...look, diceColor: '#123456' }))).played).toBe(
+      false,
+    );
+    const dice = dieOf(box, look);
+    const { sfx, played } = await celebrate(box, dice);
+    expect(played).toBe(true);
+    const [rule] = celebrationsFor(theme('galaxy-nebula'), 'd20', 20);
+    expect(sfx.sounds).toEqual(rule.sound ? [`fx/${rule.sound.builtin}.ogg`] : []);
+    sfx.render();
+    t += 16;
+    sfx.render();
+    expect(dice.material.userData.uniforms.uFxTint.value.w).toBeGreaterThan(0);
+    expect(sfx.destroyed).toBe(false);
+    t += 60000;
+    sfx.render();
+    expect(sfx.destroyed).toBe(true);
+    expect(dice.material.userData.uniforms.uFxTint.value.w).toBe(0);
+  });
+
+  it('puts the die back when DsN clears the board mid celebration', async () => {
+    const box = board();
+    let t = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
     const dice = dieOf(box, dsnAppearance(theme('galaxy-nebula')).global);
-    reactions.onResult({ dice, type: 'd20', result: 7 });
-    expect(reactions.running).toBe(0);
-    reactions.onResult({ dice, type: 'd20', result: null });
-    expect(reactions.running).toBe(0);
-    reactions.onResult({ dice, type: 'd20', result: 20 });
-    expect(reactions.running).toBe(1);
+    const { sfx } = await celebrate(box, dice);
+    sfx.render();
+    t += 16;
+    sfx.render();
+    expect(dice.material.userData.uniforms.uFxTint.value.w).toBeGreaterThan(0);
+    sfx.destroy();
+    expect(sfx.destroyed).toBe(true);
+    expect(dice.material.userData.uniforms.uFxTint.value.w).toBe(0);
+  });
+
+  it('draws nothing in Foundry`s Photosensitivity Mode, but keeps the sound', async () => {
+    const box = board();
+    const get = vi.fn(() => true);
+    vi.stubGlobal('game', { settings: { get } });
+    expect(celebrationClass(DiceSFX, { index }).IGNORE_PHOTOSENSITIVE_MODE).toBe(true);
+    const gold = theme('gold-polished');
+    const dice = dieOf(box, dsnAppearance(gold).global);
+    const { sfx, played } = await celebrate(box, dice);
+    expect(get).toHaveBeenCalledWith('core', 'photosensitiveMode');
+    expect(played).toBe(false);
+    expect(sfx.sounds).toEqual([`fx/${gold.rules[0].sound.builtin}.ogg`]);
+    const reactions = createReactions({ getBox: () => box });
+    expect(reactions.play(dice, { id: 'light-burst' })).toBe(false);
+  });
+
+  it('an effect played from the module API keeps DsN drawing while it runs', () => {
+    const box = board();
+    let t = 1000;
+    const reactions = createReactions({ getBox: () => box, now: () => t });
+    const dice = dieOf(box, dsnAppearance(theme('galaxy-nebula')).global);
+    expect(reactions.play(dice, { id: 'glow-pulse' })).toBe(true);
     expect(dice.userData.animated).toBe(true);
     reactions.onFrame();
-    t += 16;
-    reactions.onFrame();
-    expect(dice.material.userData.uniforms.uFxTint.value.w).toBeGreaterThan(0);
-    expect(reactions.running).toBe(1);
     t += 60000;
     reactions.onFrame();
     expect(reactions.running).toBe(0);
@@ -183,7 +260,7 @@ describe('v2 theme celebrations from the dice events (DsN 5.5)', () => {
   it('advances once per frame however many dice call the frame event', () => {
     const box = board();
     const t = 1000;
-    const reactions = createReactions({ index, getBox: () => box, now: () => t });
+    const reactions = createReactions({ getBox: () => box, now: () => t });
     const dice = dieOf(box, dsnAppearance(theme('gold-polished')).global);
     const update = vi.fn(() => true);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -197,14 +274,14 @@ describe('v2 theme celebrations from the dice events (DsN 5.5)', () => {
     expect(reactions.running).toBe(running);
   });
 
-  it('stops a die`s celebrations when it leaves the board, and leaves an animated die animated', () => {
+  it('stops a die`s effects when it leaves the board, and leaves an animated die animated', () => {
     const box = board();
-    const reactions = createReactions({ index, getBox: () => box, now: () => 1000 });
+    const reactions = createReactions({ getBox: () => box, now: () => 1000 });
     const dice = dieOf(box, dsnAppearance(theme('galaxy-nebula')).global);
     const other = dieOf(box, dsnAppearance(theme('gold-polished')).global);
     dice.userData.animated = true;
-    reactions.onResult({ dice, type: 'd20', result: 20 });
-    reactions.onResult({ dice: other, type: 'd20', result: 20 });
+    reactions.play(dice, { id: 'glow-pulse' });
+    reactions.play(other, { id: 'light-burst' });
     expect(reactions.running).toBe(2);
     reactions.onDespawn({ dice });
     expect(reactions.running).toBe(1);
@@ -214,20 +291,18 @@ describe('v2 theme celebrations from the dice events (DsN 5.5)', () => {
     expect(other.userData.animated).toBeUndefined();
   });
 
-  it('listens to the result, frame and despawn events, returning nothing to Hooks.call', () => {
+  it('listens to the frame and despawn events, returning nothing to Hooks.call', () => {
     const hooks = { on: vi.fn() };
     const reactions = {
-      onResult: vi.fn(() => true),
       onFrame: vi.fn(() => true),
       onDespawn: vi.fn(() => true),
     };
     expect(registerReactions(hooks, reactions)).toBe(reactions);
     expect(hooks.on.mock.calls.map(([name]) => name)).toEqual([
-      'diceSoNiceDiceResult',
       'diceSoNiceDiceFrame',
       'diceSoNiceDiceDespawn',
     ]);
     for (const [, fn] of hooks.on.mock.calls) expect(fn({})).toBeUndefined();
-    expect(reactions.onResult).toHaveBeenCalledTimes(1);
+    expect(reactions.onFrame).toHaveBeenCalledTimes(1);
   });
 });

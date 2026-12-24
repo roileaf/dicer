@@ -97,7 +97,7 @@ export function createVoices({
     }
   }
   return {
-    effect: (sound) => on('effectSounds') && play(fxSoundUrl(sound?.builtin)),
+    effectSound: (sound) => (on('effectSounds') ? fxSoundUrl(sound?.builtin) : null),
     pet: (kind, action, reaction, sound) =>
       on('petSounds') && play(petSoundUrl(kind, petActionSound(action, reaction, sound))),
   };

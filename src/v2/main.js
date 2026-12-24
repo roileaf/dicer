@@ -6,7 +6,7 @@ import {
   TabletopObject,
 } from 'dice-so-nice/api.js';
 import { registerEffects } from './effects/classes.js';
-import { createReactions, registerReactions } from './effects/reactions.js';
+import { celebrationReaction, createReactions, registerReactions } from './effects/reactions.js';
 import { registerLighting } from './lighting.js';
 import { registerBodies } from './materials/bodies.js';
 import { registerInks } from './materials/inks.js';
@@ -38,8 +38,9 @@ export function onDiceSoNiceReady(dice3d) {
     console.error('dicer: cannot register the impact sounds', err);
   }
   try {
-    registerBodies(dice3d, DiceMaterial);
-    registerResin(dice3d, DiceMaterial);
+    const react = celebrationReaction(DiceSFX, { voices });
+    registerBodies(dice3d, DiceMaterial, react);
+    registerResin(dice3d, DiceMaterial, react);
   } catch (err) {
     console.error('dicer: cannot register the body materials', err);
   }
@@ -69,7 +70,7 @@ registerQuality();
 const voices = createVoices();
 const pets = registerPets(TabletopObject, Hooks, createPets({ TabletopObject, voices }));
 registerLaunch();
-const reactions = registerReactions(Hooks, createReactions({ voices }));
+const reactions = registerReactions(Hooks, createReactions());
 
 Hooks.once('init', () => {
   defineFonts();

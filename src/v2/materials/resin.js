@@ -428,10 +428,10 @@ export function createResinMaterial(DiceMaterial, type) {
 
 export const RESIN_TYPES = Object.freeze(['resin', 'jelly']);
 
-export function registerResin(dice3d, DiceMaterial) {
+export function registerResin(dice3d, DiceMaterial, react = (material) => material) {
   const ids = [];
   for (const type of RESIN_TYPES) {
-    const material = createResinMaterial(DiceMaterial, type);
+    const material = react(createResinMaterial(DiceMaterial, type));
     Promise.resolve(dice3d.addMaterial(material)).catch((err) =>
       console.error(`dicer: cannot add the ${type} material`, err),
     );

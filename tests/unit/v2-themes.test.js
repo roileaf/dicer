@@ -252,6 +252,9 @@ describe('v2 theme browser', () => {
       },
     };
     expect(themeInUse(saved)).toBe('celestial');
+    const quiet = structuredClone(saved);
+    quiet.global.materialSettings.reactions = false;
+    expect(themeInUse(quiet)).toBe('celestial');
     const changed = JSON.parse(JSON.stringify(saved));
     changed.d20.materialSettings.stripWidth = 20;
     expect(themeInUse(changed)).toBeNull();

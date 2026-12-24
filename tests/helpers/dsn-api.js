@@ -52,6 +52,17 @@ export class DiceMaterial extends Settings {
     this._uniforms = new Map();
     this._process = [];
     this._shader = [];
+    this.reactions = [];
+  }
+  addReaction({ formula, specialEffect, moment = 'result', options = {} }) {
+    if (!this.reactions.length)
+      this.addSettingBoolean({
+        id: 'reactions',
+        name: 'DICESONICE.MaterialReactions',
+        defaultValue: true,
+      });
+    this.reactions.push({ formula, specialEffect, moment, options });
+    return this;
   }
   setBase(type, options = {}, images = {}) {
     this.base = { type, options, images };
@@ -107,6 +118,10 @@ export class DiceSFX {
     this.moment = 'result';
     this.hit = null;
     this.destroyed = false;
+    this.sounds = [];
+  }
+  playSound(src) {
+    this.sounds.push(src);
   }
 }
 export class TabletopObject {

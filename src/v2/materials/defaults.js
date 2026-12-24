@@ -1,6 +1,9 @@
 import { BODY_TYPES, bodyMaterialId, createBodyMaterial } from './bodies.js';
 import { createResinMaterial, RESIN_TYPES } from './resin.js';
 
+// DsN adds this checkbox to a material with reactions; it is not part of the look
+export const REACTIONS_SETTING = 'reactions';
+
 function recordDefaults(create, type) {
   const defaults = {};
   const material = new Proxy(

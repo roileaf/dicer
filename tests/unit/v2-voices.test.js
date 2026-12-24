@@ -6,7 +6,6 @@ import { RESULT_SOUNDS } from '../../src/audio/synth.js';
 import { ELEMENT_FX } from '../../src/pet/chunk/element-fx.js';
 import { PET_KINDS } from '../../src/pet/pet-for.js';
 import { BUILTIN_THEMES } from '../../src/themes/themes.js';
-import { createReactions, themeIndex } from '../../src/v2/effects/reactions.js';
 import { createPet } from '../../src/v2/pets/pets.js';
 import {
   createVoices,
@@ -17,7 +16,6 @@ import {
   petSoundUrl,
   registerVoiceSettings,
 } from '../../src/v2/sounds/voices.js';
-import { dsnAppearance } from '../../src/v2/themes/dsn-look.js';
 import { TabletopObject } from '../helpers/dsn-api.js';
 
 function world({ volume = 0.6, settings = {} } = {}) {
@@ -82,16 +80,6 @@ describe('v2 rendered sounds: v1`s synthesized sounds as files', () => {
 
   it('plays a file at DsN`s volume, locally, and not at all when DsN is silent', () => {
     const { helper, voices } = world({ volume: 0.6 });
-    expect(voices.effect({ builtin: 'fanfare' })).toBe(true);
-    expect(helper.play).toHaveBeenCalledWith(
-      {
-        src: 'modules/dicer/assets/sounds/dsn/fx/fanfare.ogg',
-        volume: 0.6,
-        autoplay: true,
-        loop: false,
-      },
-      false,
-    );
     expect(voices.pet('owl', 'pet')).toBe(true);
     expect(helper.play).toHaveBeenLastCalledWith(
       {
@@ -102,23 +90,25 @@ describe('v2 rendered sounds: v1`s synthesized sounds as files', () => {
       },
       false,
     );
-    expect(voices.effect({ src: 'x.ogg' })).toBe(false);
-    expect(voices.effect(null)).toBe(false);
     expect(voices.pet('owl', 'enter')).toBe(false);
     expect(voices.pet('owl', 'cheer', 'plain', null)).toBe(false);
     expect(voices.pet('owl', 'scorch', 'plain', 'petCough')).toBe(true);
     const silent = world({ volume: 0 });
-    expect(silent.voices.effect({ builtin: 'fanfare' })).toBe(false);
+    expect(silent.voices.pet('owl', 'pet')).toBe(false);
     expect(silent.helper.play).not.toHaveBeenCalled();
   });
 
   it('follows the two sound settings, each on its own', () => {
     const a = world({ settings: { effectSounds: false } });
-    expect(a.voices.effect({ builtin: 'chime' })).toBe(false);
+    expect(a.voices.effectSound({ builtin: 'chime' })).toBeNull();
     expect(a.voices.pet('cat', 'pet')).toBe(true);
     const b = world({ settings: { petSounds: false } });
     expect(b.voices.pet('cat', 'pet')).toBe(false);
-    expect(b.voices.effect({ builtin: 'chime' })).toBe(true);
+    expect(b.voices.effectSound({ builtin: 'chime' })).toBe(
+      'modules/dicer/assets/sounds/dsn/fx/chime.ogg',
+    );
+    expect(b.voices.effectSound({ src: 'x.ogg' })).toBeNull();
+    expect(b.voices.effectSound(null)).toBeNull();
     const settings = { register: vi.fn() };
     registerVoiceSettings(settings);
     expect(settings.register.mock.calls.map(([, key, o]) => [key, o.scope, o.default])).toEqual([
@@ -140,50 +130,7 @@ describe('v2 rendered sounds: v1`s synthesized sounds as files', () => {
         },
       }),
     });
-    expect(voices.effect({ builtin: 'chime' })).toBe(false);
-  });
-
-  it('a theme`s celebration plays its sound with its effect', () => {
-    const box = {
-      scene: new THREE.Scene(),
-      camera: new THREE.PerspectiveCamera(),
-      dicefactory: { baseScale: 0.04 },
-      renderer: { domElement: {} },
-    };
-    const look = dsnAppearance(BUILTIN_THEMES.find((t) => t.id === 'gold-polished')).global;
-    const parent = new THREE.Group();
-    box.scene.add(parent);
-    const mesh = new THREE.Mesh(
-      new THREE.BufferGeometry().setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute([0.03, 0, 0, 0, 0.02, 0, 0, 0, 0.01], 3),
-      ),
-      new THREE.MeshPhysicalMaterial(),
-    );
-    parent.add(mesh);
-    mesh.die = {
-      type: 'd20',
-      result: 20,
-      role: 'basic',
-      appearance: {
-        material: look.material,
-        materialSettings: look.materialSettings,
-        background: look.diceColor,
-        foreground: look.labelColor,
-      },
-      isolateMaterial: () => mesh.material,
-    };
-    const voices = { effect: vi.fn() };
-    const reactions = createReactions({
-      index: themeIndex(),
-      getBox: () => box,
-      now: () => 0,
-      voices,
-    });
-    reactions.onResult({ dice: mesh, type: 'd20', result: 19 });
-    expect(voices.effect).not.toHaveBeenCalled();
-    reactions.onResult({ dice: mesh, type: 'd20', result: 20 });
-    expect(voices.effect).toHaveBeenCalledWith({ builtin: 'fanfare' });
+    expect(voices.pet('owl', 'pet')).toBe(false);
   });
 
   it('a pet speaks when it acts', async () => {

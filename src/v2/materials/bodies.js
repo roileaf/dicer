@@ -319,10 +319,10 @@ export function applySettings(type, mat, settings) {
 
 export const BODY_TYPES = Object.freeze(Object.keys(BODIES));
 
-export function registerBodies(dice3d, DiceMaterial) {
+export function registerBodies(dice3d, DiceMaterial, react = (material) => material) {
   const ids = [];
   for (const type of BODY_TYPES) {
-    const material = createBodyMaterial(DiceMaterial, type);
+    const material = react(createBodyMaterial(DiceMaterial, type));
     Promise.resolve(dice3d.addMaterial(material)).catch((err) =>
       console.error(`dicer: cannot add the ${type} material`, err),
     );
