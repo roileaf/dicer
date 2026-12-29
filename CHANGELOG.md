@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.15
 
 - **No Foundry dice clatter after a hand throw.** A roll you threw with Dicer's hand mode also played Foundry's stock dice sound when its message posted, on top of the dice you had just heard land. Dicer now leaves that sound off those messages, unless a system or module chose its own sound.
 - **The roll's bonus also shows beside your dice in Dicer's hand mode.** With the hand button on, a check such as a PF2e skill check has you throw before it is made, and the "+13" badge now stands beside those dice too, not only beside the dice of a Dice So Nice by-hand throw. It goes once you pick the dice up.
