@@ -14,6 +14,7 @@ import {
   ICON_CHOICES,
   INTERIOR_TYPES,
   INCLUSION_LIST,
+  COAT_LIST,
   EXTRA_LIST,
   SHAPES,
   D4_SHAPES,
@@ -231,7 +232,7 @@ describe('bodies, presets and finishes in the form', () => {
 });
 
 describe('the new insides in the form', () => {
-  const NEW_TYPES = ['foil', 'eye', 'botanical', 'smoke', 'fire', 'lava', 'storm', 'frost'];
+  const NEW_TYPES = ['foil', 'eye', 'botanical', 'smoke', 'fire', 'lava', 'storm', 'frost', 'cat-eyes'];
   it('form round-trips every new inside, inclusion, bubble and sand', () => {
     for (const type of NEW_TYPES)
       for (const inclusion of ['flower', 'moss', 'butterfly']) {
@@ -1376,6 +1377,7 @@ describe('lang/en.json', () => {
       'InsideType.': INTERIOR_TYPES,
       'Inclusion.': INCLUSION_LIST,
       'Extra.': EXTRA_LIST,
+      'Coat.': COAT_LIST,
       'Shape.': NINE_SHAPES,
       'Fill.': ['paint', 'gold', 'silver', 'enamel', 'outline', 'holo', 'glow'],
       'FontKind.': [...FONT_IDS_BUILTIN, 'css', 'file'],

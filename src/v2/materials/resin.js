@@ -1,8 +1,9 @@
 import { Color, Matrix3, Quaternion, Vector3, Vector4 } from 'three';
 import { soundMaterialOf } from '../../audio/sound-material.js';
-import { DEFAULT_APPEARANCE, normalizeAppearance } from '../../look/appearance.js';
+import { CAT_COATS, DEFAULT_APPEARANCE, normalizeAppearance } from '../../look/appearance.js';
 import { jellyPatch } from '../../render/extras/bodies/jelly.js';
 import { EXTRA_KINDS } from '../../render/extras/insides/extra.js';
+import { CAT } from '../../render/extras/insides/cat-eyes.js';
 import { insidePatch } from '../../render/extras/insides/index.js';
 import { insideMotion, prefersReduced } from '../../render/extras/insides/live.js';
 import { restFactor } from '../../render/extras/insides/motion.js';
@@ -68,6 +69,7 @@ export const INSIDE_TYPES = Object.freeze([
   'lava',
   'storm',
   'frost',
+  'cat-eyes',
 ]);
 export const INSIDE_SHAPES = Object.freeze([
   'star',
@@ -115,6 +117,7 @@ export function registerInsideSettings(settings = globalThis.game.settings) {
 const KEY_LIGHT_DIR = [-6, 4, 2].map((v) => v / Math.hypot(-6, 4, 2));
 
 const D = DEFAULT_APPEARANCE.interior;
+export const COATS = Object.freeze(['none', ...Object.keys(CAT_COATS)]);
 export const RESIN_DEFAULTS = Object.freeze({
   inside: D.type,
   shape: D.shape,
@@ -128,6 +131,10 @@ export const RESIN_DEFAULTS = Object.freeze({
   extra: D.extra,
   extraColor: D.extraColor,
   extraDensity: Math.round(D.extraDensity * 100),
+  coat: 'none',
+  coatColor: CAT_COATS.face[0],
+  coatColor2: CAT_COATS.face[1],
+  coatColor3: CAT_COATS.face[2],
   roughness: 5,
 });
 export const JELLY_DEFAULTS = Object.freeze({ roughness: 20, glow: false, color2: '#ffffff' });
@@ -160,6 +167,8 @@ export function lookOf(type, settings = {}) {
       extra: s.extra,
       extraColor: s.extraColor,
       extraDensity: pct(s.extraDensity, 50),
+      coat: s.coat,
+      coatColors: [s.coatColor, s.coatColor2, s.coatColor3],
     },
   });
 }
@@ -261,6 +270,8 @@ export function resinGlsl(a, diceType = 'd20') {
       uShapeRot: { value: new Matrix3().fromArray(coin ? SHAPE_ROT.coin : SHAPE_ROT.die) },
       ...p.uniforms,
     });
+    if (uniforms.uCatFit && diceType === 'd4') uniforms.uCatFit = { value: CAT.d4 };
+    if (uniforms.uCatCoin && coin) uniforms.uCatCoin = { value: 1 };
     live = insideMotion.wants(a, on);
   }
   return { defines, pars, roughness: '', lighting: bodyFromTexel(lighting), uniforms, live };
@@ -414,6 +425,17 @@ export function createResinMaterial(DiceMaterial, type) {
       defaultValue: d.sand,
       showIf: { inside: 'liquid' },
     });
+    material.addSettingSelect({
+      ...select('coat', 'Inside.Coat', COATS, 'Coat', d.coat),
+      showIf: { inside: 'cat-eyes' },
+    });
+    for (const [id, name] of [['coatColor', 'CoatColor'], ['coatColor2', 'CoatColor2'], ['coatColor3', 'CoatColor3']])
+      material.addSettingColor({
+        id,
+        name: L(`Inside.${name}`),
+        defaultValue: d[id],
+        showIf: { inside: 'cat-eyes', coat: COATS.filter((c) => c !== 'none') },
+      });
     material.addSettingSeparator({ name: V('Suspended') });
     material.addSettingSelect(select('extra', 'Inside.Extra', EXTRAS, 'Extra', d.extra));
     material.addSettingColor({
@@ -464,7 +486,7 @@ export function createResinMaterial(DiceMaterial, type) {
 
   material.registerProcessMaterialCallback((diceType, mat, appearance) => {
     applyResinSettings(type, mat, diceType, appearance?.materialSettings ?? {});
-    applyDetailSettings(mat, appearance?.materialSettings ?? {});
+    applyDetailSettings(mat, appearance?.materialSettings ?? {}, null, appearance);
     applyBodyImageSettings(mat, appearance?.materialSettings ?? {}, diceType);
     markHook(mat, appearance);
   });
