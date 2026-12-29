@@ -36,6 +36,7 @@ import { openPetWindow, registerPetWindow } from './pets/window.js';
 import { registerQuality } from './quality/controller.js';
 import { openRollStats } from '../ui/roll-stats.js';
 import { registerSounds } from './sounds/register.js';
+import { registerSixNine } from './themes/six-nine.js';
 import { registerRollStats, registerStatsSettings } from './stats/register.js';
 import { registerChatTray, registerChatTraySetting } from './tray/register.js';
 import { registerModeSettings, registerModeSwitch } from './tray/modes.js';
@@ -154,6 +155,11 @@ async function startThemes(dice3d) {
 
 Hooks.once('diceSoNiceReady', (dice3d) => {
   onDiceSoNiceReady(dice3d);
+  try {
+    registerSixNine(dice3d.DiceFactory);
+  } catch (err) {
+    console.error('dicer: cannot space the 6 and 9 dots', err);
+  }
   try {
     registerShifts(dice3d);
   } catch (err) {
