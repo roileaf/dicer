@@ -37,29 +37,41 @@ describe('six-nine labels', () => {
 
 describe('registerSixNine', () => {
   const oldDraw = function (c, b, e, layout, face, diceobj, labels) {
-    if (labels[face.label] === '6') c.strokeText("  .", 0, 0);
+    if (labels[face.label] === '6') c.strokeText('  .', 0, 0);
     return labels[face.label];
   };
 
-  it('wraps a Dice So Nice that still draws the old dot', () => {
-    const dispose = vi.fn();
-    const factory = { createTextMaterial: oldDraw, disposeCachedMaterials: dispose };
+  const factoryClass = (draw) =>
+    class {
+      createTextMaterial(...args) {
+        return draw.apply(this, args);
+      }
+    };
+
+  it('wraps a Dice So Nice that still draws the old dot, and keeps it on a rebuilt factory', () => {
+    const Factory = class {};
+    Factory.prototype.createTextMaterial = oldDraw;
+    const factory = new Factory();
+    factory.disposeCachedMaterials = vi.fn();
     expect(registerSixNine(factory)).toBe(true);
-    expect(dispose).toHaveBeenCalled();
+    expect(factory.disposeCachedMaterials).toHaveBeenCalled();
     const c = { strokeText: vi.fn() };
-    expect(factory.createTextMaterial(c, 0, 0, {}, { label: 6 }, { shape: 'd6' }, d6)).toBe('6\u200B');
+    const rebuilt = new Factory();
+    expect(rebuilt.createTextMaterial(c, 0, 0, {}, { label: 6 }, { shape: 'd6' }, d6)).toBe(
+      '6\u200B',
+    );
     expect(c.strokeText).not.toHaveBeenCalled();
-    expect(registerSixNine(factory)).toBe(false);
+    expect(registerSixNine(rebuilt)).toBe(false);
   });
 
   it('stays out once Dice So Nice draws the dot itself', () => {
-    const fixed = function (ctx) {
+    const Factory = factoryClass(function (ctx) {
       return ctx.fillText('.', 0, 0);
-    };
-    expect(drawsOldDot(fixed)).toBe(false);
-    const factory = { createTextMaterial: fixed };
-    expect(registerSixNine(factory)).toBe(false);
-    expect(factory.createTextMaterial).toBe(fixed);
+    });
+    const draw = Factory.prototype.createTextMaterial;
+    expect(drawsOldDot(draw)).toBe(false);
+    expect(registerSixNine(new Factory())).toBe(false);
+    expect(Factory.prototype.createTextMaterial).toBe(draw);
   });
 
   it('spots the minified old dot', () => {

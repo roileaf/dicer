@@ -23,14 +23,25 @@ export function drawsOldDot(draw) {
 }
 
 export function registerSixNine(factory) {
-  const draw = factory?.createTextMaterial;
+  const owner = factory && Object.getPrototypeOf(factory);
+  const draw = owner?.createTextMaterial;
   if (!drawsOldDot(draw) || draw.dicerSixNine) return false;
   const wrapped = function (context, bump, emissive, layout, face, diceobj, labels, ...rest) {
     const swapped = sixNineLabels(labels, face?.label, diceobj?.shape);
-    return draw.call(this, context, bump, emissive, layout, face, diceobj, swapped ?? labels, ...rest);
+    return draw.call(
+      this,
+      context,
+      bump,
+      emissive,
+      layout,
+      face,
+      diceobj,
+      swapped ?? labels,
+      ...rest,
+    );
   };
   wrapped.dicerSixNine = true;
-  factory.createTextMaterial = wrapped;
+  owner.createTextMaterial = wrapped;
   try {
     factory.disposeCachedMaterials?.();
   } catch (err) {

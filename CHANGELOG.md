@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The dot after a 6 or 9 no longer touches the digit.** Dice So Nice puts a dot after every 6 and 9, right on top of the digit in wide fonts such as Deco. Dicer now leaves it off dice without both a 6 and a 9, like the d6 and d8, and draws it with a gap on the rest. It steps aside on its own once Dice So Nice ships its own fix.
+
 ## 2.0.15
 
 - **No Foundry dice clatter after a hand throw.** A roll you threw with Dicer's hand mode also played Foundry's stock dice sound when its message posted, on top of the dice you had just heard land. Dicer now leaves that sound off those messages, unless a system or module chose its own sound.
