@@ -192,6 +192,13 @@ export const thrownBy = (message) => {
   return ways.includes('hand') ? 'hand' : ways.length ? 'auto' : null;
 };
 
+export function handThrownChanges(message, coreSound) {
+  if (thrownBy(message) !== 'hand') return null;
+  const changes = { [`flags.${DSN}.skip`]: true };
+  if (coreSound && message.sound === coreSound) changes.sound = null;
+  return changes;
+}
+
 export function registerPhysics(
   hooks = globalThis.Hooks,
   { mode, game = () => globalThis.game, CONFIG = () => globalThis.CONFIG },
@@ -213,7 +220,8 @@ export function registerPhysics(
   hooks.on('preCreateChatMessage', (message) => {
     try {
       if (catchThrow(message, game().user)) return false;
-      if (thrownBy(message) === 'hand') message.updateSource({ [`flags.${DSN}.skip`]: true });
+      const changes = handThrownChanges(message, CONFIG()?.sounds?.dice);
+      if (changes) message.updateSource(changes);
     } catch (err) {
       console.warn('dicer: cannot read the hand throw', err);
     }

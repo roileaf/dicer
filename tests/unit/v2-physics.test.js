@@ -3,6 +3,7 @@ import { physicsConfig, setMode, syncPhysics } from '../../src/v2/tray/modes.js'
 import {
   catchThrow,
   catching,
+  handThrownChanges,
   needOf,
   letGo,
   physicsResolver,
@@ -363,5 +364,27 @@ describe('v2 physics decides the result: dice left on the table', () => {
     expect(remove).toHaveBeenCalledWith(['p1']);
     expect(user.getFlag('dicer', 'tableDice')).toBeUndefined();
     expect(await sweepLeftovers({ user, dice3d: {} })).toBe(0);
+  });
+});
+
+describe('v2 physics decides the result: the message of a hand throw', () => {
+  const thrown = (way) => ({ options: { dicerPhysics: way }, dice: [{}] });
+
+  it("skips the animation and drops Foundry's own dice sound", () => {
+    const message = { sound: 'sounds/dice.wav', rolls: [thrown('hand')] };
+    expect(handThrownChanges(message, 'sounds/dice.wav')).toEqual({
+      'flags.dice-so-nice.skip': true,
+      sound: null,
+    });
+  });
+
+  it('keeps a sound a system or module chose', () => {
+    const message = { sound: 'modules/x/hit.ogg', rolls: [thrown('hand')] };
+    expect(handThrownChanges(message, 'sounds/dice.wav')).toEqual({ 'flags.dice-so-nice.skip': true });
+  });
+
+  it('leaves rolls not thrown by hand alone', () => {
+    expect(handThrownChanges({ sound: 'sounds/dice.wav', rolls: [thrown('auto')] }, 'sounds/dice.wav')).toBeNull();
+    expect(handThrownChanges({ sound: 'sounds/dice.wav', rolls: [{ options: {} }] }, 'sounds/dice.wav')).toBeNull();
   });
 });
