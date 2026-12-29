@@ -1733,7 +1733,7 @@
       "Icons": "d20 icons",
       "Shapes": "Crystal and bullet dice",
       "Tray": {
-        "PullHint": "Bring the dice tray back. Drag to move this tab anywhere; right-click puts it back under the tray."
+        "PullHint": "Bring the dice tray back. Drag it to any edge of the screen; right-click puts it back under the tray."
       },
       "DamageLooks": {
         "Name": "Dicer damage looks",

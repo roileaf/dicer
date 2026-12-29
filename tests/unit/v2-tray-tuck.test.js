@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  arrowOf,
   AWAY,
   createPullTab,
+  edgePoint,
+  hideIdleLayer,
+  nearestEdge,
+  placeOf,
   setTrayShow,
   TRAY_ID,
   trayShow,
   tuckButton,
+  turnOf,
 } from '../../src/v2/tray/tuck.js';
 
 function fakeGame({ table = { enabled: true, show: 'always' }, win = {}, own = {} } = {}) {
@@ -74,7 +80,40 @@ describe('tucking the Dice So Nice table tray away', () => {
     expect(tuckButton(tray, { game })).toBe(button);
     button.click();
     await vi.waitFor(() => expect(game.flags.settings.trayShow).toBe('rolling'));
-    expect(tuckButton(tray, { game }).hidden).toBe(true);
+    const back = tuckButton(tray, { game });
+    expect(back.hidden).toBe(false);
+    expect(back.classList.contains('fa-angles-up')).toBe(true);
+    expect(back.dataset.tooltip).toBe('DICER.DiceTray.Untuck');
+    back.click();
+    await vi.waitFor(() => expect(trayShow({ game })).toBe('always'));
+    expect(tuckButton(tray, { game }).classList.contains('fa-angles-down')).toBe(true);
+  });
+
+  it('hides an idle 3D layer at once when the tray is tucked', async () => {
+    const game = fakeGame();
+    game.dice3d = {
+      _applyRollArea: vi.fn(),
+      _hideCanvas: vi.fn(),
+      box: { rolling: false, keepsCanvas: true, persistentDiceList: [] },
+    };
+    await setTrayShow('rolling', { game });
+    expect(game.dice3d._hideCanvas).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the layer to Dice So Nice while dice roll, lie on the board or wait for a hand throw', () => {
+    const hide = vi.fn();
+    const at = (box, pending = 0) =>
+      hideIdleLayer({
+        game: { dice3d: { _hideCanvas: hide, box, pendingThrows: { pending: { size: pending } } } },
+      });
+    expect(at({ rolling: true })).toBe(false);
+    expect(at({ rolling: false, persistentDiceList: [{}] })).toBe(false);
+    expect(at({ rolling: false, tabletopObjects: { hasPersistent: () => true } })).toBe(false);
+    expect(at({ rolling: false }, 1)).toBe(false);
+    expect(at(null)).toBe(false);
+    expect(hideIdleLayer({ game: { dice3d: { box: { rolling: false } } } })).toBe(false);
+    expect(hide).not.toHaveBeenCalled();
+    expect(at({ rolling: false, keepsCanvas: true, persistentDiceList: [] })).toBe(true);
   });
 
   it('shows a pull tab only while a tucked tray is out of sight', async () => {
@@ -95,16 +134,46 @@ describe('tucking the Dice So Nice table tray away', () => {
 });
 
 describe('moving the pull tab', () => {
-  it('keeps the tab on screen', async () => {
-    const { clampPlace } = await import('../../src/v2/tray/tuck.js');
-    expect(clampPlace(-50, -10, 1000, 800)).toEqual({ left: 30, top: 20 });
-    expect(clampPlace(2000, 2000, 1000, 800)).toEqual({ left: 970, top: 800 });
-    expect(clampPlace(400, 300, 1000, 800)).toEqual({ left: 400, top: 300 });
+  it('snaps to the nearest edge of the screen', () => {
+    expect(nearestEdge(500, 790, 1000, 800)).toEqual({ edge: 'bottom', at: 0.5 });
+    expect(nearestEdge(250, 5, 1000, 800)).toEqual({ edge: 'top', at: 0.25 });
+    expect(nearestEdge(3, 400, 1000, 800)).toEqual({ edge: 'left', at: 0.5 });
+    expect(nearestEdge(990, 200, 1000, 800)).toEqual({ edge: 'right', at: 0.25 });
+    expect(nearestEdge(-40, 500, 1000, 800).edge).toBe('left');
+  });
+
+  it('turns so its arrow points into the screen', () => {
+    expect(['bottom', 'top', 'left', 'right'].map(arrowOf)).toEqual([
+      'up',
+      'down',
+      'right',
+      'left',
+    ]);
+    expect(['bottom', 'top', 'left', 'right'].map(turnOf)).toEqual([0, 180, 90, -90]);
+  });
+
+  it('sits flush on its edge and stays on screen', () => {
+    expect(edgePoint({ edge: 'bottom', at: 0.5 }, 1000, 800)).toEqual({ left: 500, top: 800 });
+    expect(edgePoint({ edge: 'top', at: 0 }, 1000, 800)).toEqual({ left: 30, top: 0 });
+    expect(edgePoint({ edge: 'left', at: 1 }, 1000, 800)).toEqual({ left: 0, top: 760 });
+    expect(edgePoint({ edge: 'right', at: 0.25 }, 1000, 800)).toEqual({ left: 1000, top: 200 });
+  });
+
+  it('reads an old place as the nearest edge', () => {
+    const game = fakeGame();
+    game.values.set('pullTabPlace', { x: 0.02, y: 0.5 });
+    expect(placeOf(game)).toEqual({ edge: 'left', at: 0.5 });
+    game.values.set('pullTabPlace', { x: 0.7, y: 0.99 });
+    expect(placeOf(game)).toEqual({ edge: 'bottom', at: 0.7 });
+    game.values.set('pullTabPlace', { edge: 'right', at: 1.4 });
+    expect(placeOf(game)).toEqual({ edge: 'right', at: 1 });
+    game.values.set('pullTabPlace', { edge: 'middle', at: 0.5 });
+    expect(placeOf(game)).toBeNull();
   });
 
   it('goes where the player put it, and back under the tray on a right-click', async () => {
     const game = fakeGame({ win: { state: 'open' }, own: { trayShow: 'rolling' } });
-    game.values.set('pullTabPlace', { x: 0.02, y: 0.5 });
+    game.values.set('pullTabPlace', { edge: 'left', at: 0.5 });
     const tray = document.createElement('div');
     tray.id = TRAY_ID;
     tray.className = AWAY;
@@ -112,12 +181,13 @@ describe('moving the pull tab', () => {
     const pull = createPullTab({ game, doc: document });
     expect(pull.paint()).toBe(true);
     const view = document.defaultView;
-    expect(pull.element.style.left).toBe(`${Math.max(30, 0.02 * view.innerWidth)}px`);
+    expect(pull.element.style.left).toBe('0px');
     expect(pull.element.style.top).toBe(`${0.5 * view.innerHeight}px`);
-    expect(pull.element.classList.contains('dicer-floating')).toBe(true);
+    expect(pull.element.dataset.edge).toBe('left');
+    expect(pull.element.style.transform).toContain('rotate(90deg)');
     pull.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(game.values.get('pullTabPlace')).toBeNull());
     await vi.waitFor(() => expect(pull.element.style.top).toBe(`${view.innerHeight}px`));
-    expect(pull.element.classList.contains('dicer-floating')).toBe(false);
+    expect(pull.element.dataset.edge).toBe('bottom');
   });
 });

@@ -4118,10 +4118,7 @@ body.theme-light
 .dicer-tray-pull {
   cursor: grab;
   touch-action: none;
-}
-.dicer-tray-pull.dicer-floating {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 9px;
+  transform-origin: 50% 100%;
 }
 .dicer-tray-pull.dicer-dragging {
   cursor: grabbing;

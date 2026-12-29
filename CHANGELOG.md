@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Tucking the table tray away hides it at once.** With Dice So Nice 7.1 the tray stayed on screen for about three seconds after the tuck button, until Dice So Nice's fade ran out. It now goes as soon as you click, unless dice are rolling or lying on the board. When something keeps the tray in view while it is tucked, its header shows a button to bring it back.
+- **The tray's pull tab sticks to a screen edge.** Drag it to the bottom, top, left or right edge and it sits flush there like a drawer handle, turned so its arrow points into the screen. A tab you had placed before goes to the nearest edge. Right-click still puts it back under the tray.
 - **The roll's bonus shows beside your dice again when you roll by hand.** During a Dice So Nice interactive throw, a "+5" or "−1" badge stands next to the dice waiting for you, as in Dicer 1. It hides while you hold the dice and goes once they are thrown. Only you see it, and only on rolls with a flat bonus.
 - **Dicer button in 3D Dice Settings.** Dice So Nice's settings window has a Dicer entry in its menu that opens the theme browser, on the character picked under "Dice of" if there is one. Dicer also has an icon now, and the README shows its dice. Thanks to 0utrider of Things Got Dicey (#39).
 - **Open 3D Dice Settings windows show a look as soon as Dicer applies it.** Before, the window kept the old look, and pressing Save there put it back. Thanks to 0utrider (#38).

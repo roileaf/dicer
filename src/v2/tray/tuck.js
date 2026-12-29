@@ -7,7 +7,7 @@ export const PLACE_SETTING = 'pullTabPlace';
 const MODULE = 'dicer';
 const DRAG_PX = 4;
 const EDGE_X = 30;
-const EDGE_Y = 20;
+const EDGE_Y = 40;
 
 const env = () => ({ game: globalThis.game, doc: globalThis.document });
 
@@ -27,33 +27,72 @@ export function trayShow({ game } = env()) {
   return state === 'closed' ? 'off' : own;
 }
 
+const keepsLayer = (box) =>
+  !!box.rolling || box.persistentDiceList?.length > 0 || !!box.tabletopObjects?.hasPersistent?.();
+
+export function hideIdleLayer({ game } = env()) {
+  const dice3d = game?.dice3d;
+  const box = dice3d?.box;
+  if (!box || keepsLayer(box) || dice3d.pendingThrows?.pending?.size) return false;
+  if (typeof dice3d._hideCanvas !== 'function') return false;
+  dice3d._hideCanvas();
+  return true;
+}
+
 export async function setTrayShow(show, { game } = env()) {
   const table = { enabled: false, show: SHOWN, ...read(game, 'tableTray', {}) };
   const win = read(game, 'trayWindow', {}) ?? {};
   if (table.enabled && table.show === show) {
     await game.settings.set(DSN, 'trayWindow', { ...win, state: 'follow' });
-    return;
+  } else {
+    await game.user.setFlag(DSN, 'settings', { trayShow: show });
+    if (win.state === 'open') game.dice3d?._applyRollArea?.();
+    else await game.settings.set(DSN, 'trayWindow', { ...win, state: 'open' });
   }
-  await game.user.setFlag(DSN, 'settings', { trayShow: show });
-  if (win.state === 'open') game.dice3d?._applyRollArea?.();
-  else await game.settings.set(DSN, 'trayWindow', { ...win, state: 'open' });
+  if (show === TUCKED) hideIdleLayer({ game });
 }
 
 const label = (game, key) => game?.i18n?.localize(`DICER.DiceTray.${key}`) ?? key;
 
+export const EDGES = Object.freeze(['bottom', 'top', 'left', 'right']);
+const TURN = Object.freeze({ bottom: 0, top: 180, left: 90, right: -90 });
+const ARROW = Object.freeze({ bottom: 'up', top: 'down', left: 'right', right: 'left' });
+export const arrowOf = (edge) => ARROW[edge] ?? ARROW.bottom;
+export const turnOf = (edge) => TURN[edge] ?? 0;
+
+const unit = (v) => Math.min(Math.max(v, 0), 1);
+
+export function nearestEdge(px, py, width, height) {
+  const x = Math.min(Math.max(px, 0), width);
+  const y = Math.min(Math.max(py, 0), height);
+  const gaps = { bottom: height - y, top: y, left: x, right: width - x };
+  const edge = EDGES.reduce((best, e) => (gaps[e] < gaps[best] ? e : best), 'bottom');
+  const along = edge === 'left' || edge === 'right' ? y / (height || 1) : x / (width || 1);
+  return { edge, at: unit(along) };
+}
+
 export function placeOf(game) {
+  let p;
   try {
-    const p = game.settings.get(MODULE, PLACE_SETTING);
-    return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? p : null;
+    p = game.settings.get(MODULE, PLACE_SETTING);
   } catch {
     return null;
   }
+  if (EDGES.includes(p?.edge) && Number.isFinite(p.at)) return { edge: p.edge, at: unit(p.at) };
+  if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) return nearestEdge(p.x, p.y, 1, 1);
+  return null;
 }
 
-export const clampPlace = (x, y, width, height) => ({
-  left: Math.min(Math.max(x, EDGE_X), Math.max(EDGE_X, width - EDGE_X)),
-  top: Math.min(Math.max(y, EDGE_Y), height),
-});
+export function edgePoint({ edge, at }, width, height) {
+  const side = edge === 'left' || edge === 'right';
+  const span = side ? height : width;
+  const margin = side ? EDGE_Y : EDGE_X;
+  const along = Math.min(Math.max(at * span, margin), Math.max(margin, span - margin));
+  if (edge === 'top') return { left: along, top: 0 };
+  if (edge === 'left') return { left: 0, top: along };
+  if (edge === 'right') return { left: width, top: along };
+  return { left: along, top: height };
+}
 
 async function savePlace(game, place) {
   try {
@@ -70,20 +109,23 @@ export function tuckButton(element, { game } = env()) {
   if (!button) {
     button = element.ownerDocument.createElement('button');
     button.type = 'button';
-    button.className = 'header-control icon fa-solid fa-angles-down dicer-tray-tuck';
-    button.dataset.tooltip = label(game, 'Tuck');
-    button.setAttribute('aria-label', button.dataset.tooltip);
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      setTrayShow(TUCKED, { game }).catch((err) =>
+      const back = trayShow({ game }) === TUCKED;
+      setTrayShow(back ? SHOWN : TUCKED, { game }).catch((err) =>
         console.warn('dicer: cannot tuck the dice tray away', err),
       );
     });
     const spot = header.querySelector('.dsn-tray-controls') ?? header;
     spot.prepend(button);
   }
-  button.hidden = trayShow({ game }) !== SHOWN;
+  const show = trayShow({ game });
+  const back = show === TUCKED;
+  button.className = `header-control icon fa-solid ${back ? 'fa-angles-up' : 'fa-angles-down'} dicer-tray-tuck`;
+  button.dataset.tooltip = label(game, back ? 'Untuck' : 'Tuck');
+  button.setAttribute('aria-label', button.dataset.tooltip);
+  button.hidden = show !== SHOWN && !back;
   return button;
 }
 
@@ -92,6 +134,14 @@ export function createPullTab(given = null) {
   let tab = null;
   let watched = null;
   let observer = null;
+
+  function put(place, width, height) {
+    const at = edgePoint(place, width, height);
+    tab.style.left = `${at.left}px`;
+    tab.style.top = `${at.top}px`;
+    tab.dataset.edge = place.edge;
+    tab.style.transform = `translate(-50%, -100%) rotate(${turnOf(place.edge)}deg)`;
+  }
 
   function build() {
     const { game, doc } = now();
@@ -117,22 +167,16 @@ export function createPullTab(given = null) {
       dragged = true;
       tab.classList.add('dicer-dragging');
       const view = now().doc.defaultView;
-      const half = (tab.offsetHeight || 18) / 2;
-      const at = clampPlace(event.clientX, event.clientY + half, view.innerWidth, view.innerHeight);
-      tab.style.left = `${at.left}px`;
-      tab.style.top = `${at.top}px`;
-      tab.classList.toggle('dicer-floating', at.top < view.innerHeight - 1);
+      const place = nearestEdge(event.clientX, event.clientY, view.innerWidth, view.innerHeight);
+      tab.dicerPlace = place;
+      put(place, view.innerWidth, view.innerHeight);
     });
     const release = (event) => {
       if (!press || event.pointerId !== press.id) return;
       press = null;
       tab.classList.remove('dicer-dragging');
-      if (!dragged) return;
-      const view = now().doc.defaultView;
-      savePlace(now().game, {
-        x: parseFloat(tab.style.left) / view.innerWidth,
-        y: parseFloat(tab.style.top) / view.innerHeight,
-      });
+      if (!dragged || !tab.dicerPlace) return;
+      savePlace(now().game, tab.dicerPlace);
     };
     tab.addEventListener('pointerup', release);
     tab.addEventListener('pointercancel', release);
@@ -174,14 +218,12 @@ export function createPullTab(given = null) {
     const view = doc.defaultView;
     const width = view?.innerWidth ?? 0;
     const height = view?.innerHeight ?? 0;
-    const place = placeOf(game);
     const r = tray?.getBoundingClientRect?.();
-    const at = place
-      ? clampPlace(place.x * width, place.y * height, width, height)
-      : { left: r && r.width ? r.left + r.width / 2 : width / 2, top: height };
-    tab.style.left = `${at.left}px`;
-    tab.style.top = `${at.top}px`;
-    tab.classList.toggle('dicer-floating', at.top < height - 1);
+    const place = placeOf(game) ?? {
+      edge: 'bottom',
+      at: r && r.width && width ? (r.left + r.width / 2) / width : 0.5,
+    };
+    put(place, width, height);
     tab.hidden = false;
     return true;
   }
