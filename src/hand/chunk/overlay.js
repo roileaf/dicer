@@ -14,6 +14,9 @@ import { cameraHeightFor } from '../../render/scene.js';
 import { handEdge } from './edge.js';
 import { seedFrom } from '../../core/rng.js';
 import { OVERLAY_CSS } from './overlay-style.js';
+import { bonusText, flatBonus } from '../../core/flat-bonus.js';
+
+export { flatBonus };
 
 /** The release velocity is read from the pointer's last this-many ms. */
 export const SAMPLE_WINDOW_MS = 120;
@@ -52,23 +55,6 @@ const AUTO_ENERGY = 0.5; // ... tumbling at least like a medium shake
 const STYLE_ID = 'dicer-hand-style';
 const loc = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
-
-/** A die term: count, d, faces, then modifiers (kh1, r<2, x...). */
-const DIE = String.raw`\d*d(?:\d+|f|%)[a-z\d<>=]*`;
-const SUM = new RegExp(String.raw`^[-+]?(?:${DIE}|\d+)(?:[-+](?:${DIE}|\d+))*$`, 'i');
-
-/**
- * The flat bonus a formula adds to its dice ("1d6 + 2" is 2, "2d8 - 1 + 1d4" is -1): the plain numbers
- * of a sum of dice and numbers, flavour ([fire]), brackets and spaces aside. 0 for anything else
- * (a product, a function, a pool, a bracket after a minus), so the badge never shows a wrong number.
- */
-export function flatBonus(formula) {
-  const f = String(formula ?? '').replace(/\[[^\]]*\]/g, '').replace(/[\s(){}]/g, '');
-  if (!SUM.test(f) || /-\s*[({]/.test(String(formula))) return 0;
-  let n = 0;
-  for (const [, sign, v] of f.matchAll(/(^|[-+])(\d+)(?=[-+]|$)/g)) n += sign === '-' ? -v : +v;
-  return n;
-}
 
 /**
  * The flick velocity [vx, vz] in die units/s (x right, z down-screen) from pointer samples
@@ -302,7 +288,7 @@ export function openThrowOverlay({
   el.append(areaEl, bar);
   // the roll's flat bonus beside the held dice ("+2"), gone once they are picked up
   const bonus = flatBonus(label);
-  const badge = bonus ? text('dicer-hand-bonus', bonus > 0 ? `+${bonus}` : `\u2212${-bonus}`) : null;
+  const badge = bonus ? text('dicer-hand-bonus', bonusText(bonus)) : null;
   if (badge) el.append(badge);
   doc.body.append(el);
   /** Places the overlay on the stage, the outline on the area, the bar under (or over) it. */

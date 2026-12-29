@@ -47,6 +47,7 @@ import { openThemeBrowser, refreshThemeBrowser, registerThemeBrowser } from './t
 import { chosenId, createChoice, registerChoice, registerThemeSettings } from './themes/choice.js';
 import { dsnAppearance, forgetLooks, useFontOffset } from './themes/dsn-look.js';
 import { registerDsnWindows } from './themes/dsn-window.js';
+import { registerHandBonus } from './tray/hand-bonus.js';
 import { registerShifts } from './themes/shift.js';
 import { defineFonts, preloadFonts, registerFonts } from './themes/fonts.js';
 import { registerDuality } from './themes/duality.js';
@@ -190,6 +191,7 @@ registerSettingsGroups();
 registerChoices();
 registerGhosts();
 registerDsnWindows();
+registerHandBonus();
 registerSheetButton((actor) => openThemeBrowser({ target: `actor:${actor.id}` }));
 registerDsnButton(openThemeBrowser);
 const reactions = registerReactions(Hooks, createReactions());

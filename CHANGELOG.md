@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The roll's bonus shows beside your dice again when you roll by hand.** During a Dice So Nice interactive throw, a "+5" or "−1" badge stands next to the dice waiting for you, as in Dicer 1. It hides while you hold the dice and goes once they are thrown. Only you see it, and only on rolls with a flat bonus.
+- **Dicer button in 3D Dice Settings.** Dice So Nice's settings window has a Dicer entry in its menu that opens the theme browser, on the character picked under "Dice of" if there is one. Dicer also has an icon now, and the README shows its dice. Thanks to 0utrider of Things Got Dicey (#39).
+- **Open 3D Dice Settings windows show a look as soon as Dicer applies it.** Before, the window kept the old look, and pressing Save there put it back. Thanks to 0utrider (#38).
+- **Duplicate on a module's theme starts from that theme.** It opened the editor on the default theme instead. Thanks to 0utrider (#40).
+
 ## 2.0.13
 
 - **A theme's Vertical position moves the numbers on your saved dice too.** With Dice So Nice 7.1, a theme whose numbers are moved up or down is now also added as a Dice So Nice theme in its own "Dicer" group, and picking it in Dicer saves that theme on your dice. Dice So Nice reads the vertical position from its themes, so the numbers now sit where the theme puts them on every roll, not only on dice whose look comes with the roll. Themes with centred numbers are saved as before.
