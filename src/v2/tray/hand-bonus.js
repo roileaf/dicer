@@ -42,8 +42,10 @@ export function waitingDice(messageId, { game } = env()) {
   if (!Array.isArray(list)) return [];
   const mouse = box.inputHandler?.mouse;
   const held = new Set([...(mouse?.heldPersistentDice ?? []), ...(mouse?.pendingThrowDice ?? [])]);
+  const free = (mesh) => !!mesh && !held.has(mesh) && !mesh.persistentThrow;
+  const eligible = new Set(Array.isArray(box.outlines?.eligible) ? box.outlines.eligible : []);
   return list.filter(
-    (mesh) => mesh?.userData?.guestPendingId === messageId && !held.has(mesh) && !mesh.persistentThrow,
+    (mesh) => (mesh?.userData?.guestPendingId === messageId || eligible.has(mesh)) && free(mesh),
   );
 }
 

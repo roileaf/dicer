@@ -76,6 +76,16 @@ describe('the roll bonus beside the dice of a hand throw', () => {
     expect(spot.y).toBeCloseTo(100, 5);
   });
 
+  it('follows the new dice and the glowing table dice the roll can use', () => {
+    const own = die(null, 4);
+    const w = world({ dice: [own, die(null, -4)] });
+    w.game.dice3d.box.outlines = { eligible: [own] };
+    expect(waitingDice('m1', w)).toEqual([own]);
+    const guest = die('m1', 0);
+    w.game.dice3d.box.persistentDiceList.push(guest);
+    expect(waitingDice('m1', w)).toEqual([own, guest]);
+  });
+
   it('hides while the dice are held or thrown, and goes away when the throw closes', () => {
     const a = die('m1', 0);
     const w = world({ dice: [a] });
