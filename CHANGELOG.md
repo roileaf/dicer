@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.14
 
 - **Seven cat eye dice sets.** Night Prowler, Ginger Cat, Black Cat, Cheshire Cat, Temple Cat, Alley Cat and Ghost Cat have cat eyes in the resin that stay level and look at you however the die rolls, narrow when it lands and blink slowly once it settles. A natural 20 shows the Dicer cat. Any look can use the new Cat eyes inside, with a coat behind the eyes, the No numbers switch and the Dicer cat icon. Thanks to 0utrider of Things Got Dicey (#41).
 - **Pets stay on the felt of a drawn table tray.** On a hexagon or round Dice So Nice 7.1 tray, a pet resting near the side could stand on the rim or under it. Its whole footprint, at its size setting, now stays inside the tray's own outline wherever it rests, walks or is dropped, and it moves in when the tray is resized or reshaped. Without a drawn tray pets go where they did before.
