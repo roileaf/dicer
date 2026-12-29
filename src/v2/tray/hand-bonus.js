@@ -36,13 +36,25 @@ export function pendingBonus(messageId, { game } = env()) {
   return flatBonus(record.formula);
 }
 
+function freeOf(box) {
+  const mouse = box?.inputHandler?.mouse;
+  const held = new Set([...(mouse?.heldPersistentDice ?? []), ...(mouse?.pendingThrowDice ?? [])]);
+  return (mesh) => !!mesh && !held.has(mesh) && !mesh.persistentThrow;
+}
+
+export function untouched(meshes, { game } = env()) {
+  let gone = false;
+  return () => {
+    if (!gone && !meshes.every(freeOf(game?.dice3d?.box))) gone = true;
+    return gone ? [] : meshes;
+  };
+}
+
 export function waitingDice(messageId, { game } = env()) {
   const box = game?.dice3d?.box;
   const list = box?.persistentDiceList;
   if (!Array.isArray(list)) return [];
-  const mouse = box.inputHandler?.mouse;
-  const held = new Set([...(mouse?.heldPersistentDice ?? []), ...(mouse?.pendingThrowDice ?? [])]);
-  const free = (mesh) => !!mesh && !held.has(mesh) && !mesh.persistentThrow;
+  const free = freeOf(box);
   const eligible = new Set(Array.isArray(box.outlines?.eligible) ? box.outlines.eligible : []);
   return list.filter(
     (mesh) => (mesh?.userData?.guestPendingId === messageId || eligible.has(mesh)) && free(mesh),
@@ -92,7 +104,7 @@ export function createHandBonus(given = null) {
     if (!entry) return;
     let spot = null;
     try {
-      spot = badgeSpot(waitingDice(messageId, now()), now());
+      spot = badgeSpot(entry.dice(), now());
     } catch {
       spot = null;
     }
@@ -104,9 +116,11 @@ export function createHandBonus(given = null) {
   }
 
   function open(messageId) {
-    if (shown.has(messageId)) return false;
-    const bonus = pendingBonus(messageId, now());
-    if (!bonus) return false;
+    return show(messageId, pendingBonus(messageId, now()), () => waitingDice(messageId, now()));
+  }
+
+  function show(messageId, bonus, dice) {
+    if (shown.has(messageId) || !bonus) return false;
     const { doc } = now();
     style(doc);
     const el = doc.createElement('div');
@@ -115,7 +129,7 @@ export function createHandBonus(given = null) {
     el.hidden = true;
     el.dataset.message = messageId;
     doc.body.append(el);
-    shown.set(messageId, { el, frame: null });
+    shown.set(messageId, { el, frame: null, dice });
     paint(messageId);
     return true;
   }
@@ -129,10 +143,13 @@ export function createHandBonus(given = null) {
     return true;
   }
 
-  return { open, close, paint, shown };
+  return { open, show, close, paint, shown };
 }
 
-export function registerHandBonus(hooks = globalThis.Hooks, badges = createHandBonus()) {
+let shared = null;
+export const handBonus = () => (shared ??= createHandBonus());
+
+export function registerHandBonus(hooks = globalThis.Hooks, badges = handBonus()) {
   const guard = (fn) => (id) => {
     try {
       fn(id);

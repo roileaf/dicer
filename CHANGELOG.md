@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The roll's bonus also shows beside your dice in Dicer's hand mode.** With the hand button on, a check such as a PF2e skill check has you throw before it is made, and the "+13" badge now stands beside those dice too, not only beside the dice of a Dice So Nice by-hand throw. It goes once you pick the dice up.
+
 ## 2.0.14
 
 - **Seven cat eye dice sets.** Night Prowler, Ginger Cat, Black Cat, Cheshire Cat, Temple Cat, Alley Cat and Ghost Cat have cat eyes in the resin that stay level and look at you however the die rolls, narrow when it lands and blink slowly once it settles. A natural 20 shows the Dicer cat. Any look can use the new Cat eyes inside, with a coat behind the eyes, the No numbers switch and the Dicer cat icon. Thanks to 0utrider of Things Got Dicey (#41).

@@ -6,8 +6,10 @@ import { flatBonus as v1FlatBonus } from '../../src/hand/chunk/overlay.js';
 import {
   badgeSpot,
   createHandBonus,
+  handBonus,
   pendingBonus,
   registerHandBonus,
+  untouched,
   waitingDice,
 } from '../../src/v2/tray/hand-bonus.js';
 
@@ -127,5 +129,28 @@ describe('the roll bonus beside the dice of a hand throw', () => {
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
     expect(bad).toBeTruthy();
+  });
+
+  it('stands beside the dice of a Dicer hand throw until one is picked up or thrown', () => {
+    const a = die(null, -2);
+    const b = die(null, 2);
+    const w = world({ dice: [a, b] });
+    const dice = untouched([a, b], w);
+    const badges = createHandBonus(w);
+    expect(badges.show('h1', 0, dice)).toBe(false);
+    expect(badges.show('h1', 13, dice)).toBe(true);
+    const el = document.querySelector('.dicer-hand-bonus-v2');
+    expect(el.textContent).toBe('+13');
+    expect(el.hidden).toBe(false);
+    w.game.dice3d.box.inputHandler.mouse.heldPersistentDice.push(a);
+    w.frames.shift()();
+    expect(el.hidden).toBe(true);
+    w.game.dice3d.box.inputHandler.mouse.heldPersistentDice.length = 0;
+    w.frames.shift()();
+    expect(el.hidden).toBe(true);
+    expect(dice()).toEqual([]);
+    expect(badges.close('h1')).toBe(true);
+    expect(document.querySelector('.dicer-hand-bonus-v2')).toBeNull();
+    expect(handBonus()).toBe(handBonus());
   });
 });

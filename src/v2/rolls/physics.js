@@ -1,3 +1,6 @@
+import { flatBonus } from '../../core/flat-bonus.js';
+import { handBonus, untouched } from '../tray/hand-bonus.js';
+
 const DSN = 'dice-so-nice';
 const METHOD = 'dice-so-nice';
 const DICE_SETTING = 'diceConfiguration';
@@ -100,7 +103,20 @@ export function letGo() {
   waiting?.done(null);
 }
 
-export async function throwByHand(need, { game = globalThis.game, wait = setTimeout } = {}) {
+function showBonus(badges, bonus, meshes, game) {
+  if (!bonus) return null;
+  const key = `dicer-hand-${globalThis.foundry.utils.randomID()}`;
+  try {
+    return badges().show(key, bonus, untouched(meshes, { game })) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function throwByHand(
+  need,
+  { game = globalThis.game, wait = setTimeout, bonus = 0, badges = handBonus } = {},
+) {
   const dice3d = game.dice3d;
   const persistent = dice3d?.persistent;
   if (waiting || !persistent?.spawn || !dice3d.canInteract) return null;
@@ -125,10 +141,12 @@ export async function throwByHand(need, { game = globalThis.game, wait = setTime
   for (const mesh of meshes) handDice.add(mesh);
   await remember(game.user, idsOf(meshes), true).catch(() => {});
   select(dice3d, meshes);
+  const badge = showBonus(badges, bonus, meshes, game);
   const got = await new Promise((resolve) => {
     waiting = { need, got: new Map(), done: resolve };
   });
   waiting = null;
+  if (badge) badges().close(badge);
   if (got) wait(clear, CLEAR_MS);
   else clear();
   return got;
@@ -145,7 +163,7 @@ export function physicsResolver(Base, { active, throwHand = throwByHand, method 
       if (!active() || !mine.length || terms.length > ours.length) {
         return super.awaitFulfillment();
       }
-      const got = await throwHand(needOf(mine));
+      const got = await throwHand(needOf(mine), { bonus: flatBonus(this.roll.formula) });
       if (!got) {
         this.roll.options[PHYSICS] = 'auto';
         return super.awaitFulfillment();

@@ -208,6 +208,29 @@ describe('v2 physics decides the result: hand throws', () => {
     letGo();
   });
 
+  it('shows the roll bonus beside the dice while they wait, and takes it away once thrown', async () => {
+    const shown = [];
+    const badge = {
+      show: vi.fn((key, bonus, dice) => (shown.push({ key, bonus, dice }), true)),
+      close: vi.fn(),
+    };
+    const result = throwByHand(new Map([[20, 1]]), { game, bonus: 13, badges: () => badge });
+    await vi.waitFor(() => expect(catching()).toBe(true));
+    expect(shown).toHaveLength(1);
+    expect(shown[0].bonus).toBe(13);
+    expect(shown[0].dice()).toHaveLength(1);
+    expect(badge.close).not.toHaveBeenCalled();
+    catchThrow(thrown([[20, 4]]), game.user);
+    await result;
+    expect(badge.close).toHaveBeenCalledWith(shown[0].key);
+    const quiet = { show: vi.fn(), close: vi.fn() };
+    const none = throwByHand(new Map([[20, 1]]), { game, badges: () => quiet });
+    await vi.waitFor(() => expect(catching()).toBe(true));
+    letGo();
+    await none;
+    expect(quiet.show).not.toHaveBeenCalled();
+  });
+
   it('does nothing when the dice cannot be put on the table', async () => {
     game.dice3d.canInteract = false;
     expect(await throwByHand(new Map([[20, 1]]), { game })).toBe(null);
@@ -248,6 +271,10 @@ describe('v2 physics decides the result: hand throws', () => {
     expect(d20.method).toBe('dice-so-nice');
     expect(d3.results).toEqual([]);
     expect(roll.options.dicerPhysics).toBe('hand');
+    expect(throwHand.mock.calls[0][1]).toEqual({ bonus: 0 });
+    const plus = new R({ terms: [die(20)], options: {}, formula: '1d20 + 13' });
+    await plus.awaitFulfillment();
+    expect(throwHand.mock.calls[1][1]).toEqual({ bonus: 13 });
     expect(await r.resolveResult(d20, 'dice-so-nice')).toBe(19);
     expect(await r.resolveResult(d3, 'dice-so-nice')).toBe('base');
   });
