@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pets stay on the felt of a drawn table tray.** On a hexagon or round Dice So Nice 7.1 tray, a pet resting near the side could stand on the rim or under it. Its whole footprint, at its size setting, now stays inside the tray's own outline wherever it rests, walks or is dropped, and it moves in when the tray is resized or reshaped. Without a drawn tray pets go where they did before.
 - **Tucking the table tray away hides it at once.** With Dice So Nice 7.1 the tray stayed on screen for about three seconds after the tuck button, until Dice So Nice's fade ran out. It now goes as soon as you click, unless dice are rolling or lying on the board. When something keeps the tray in view while it is tucked, its header shows a button to bring it back.
 - **The tray's pull tab sticks to a screen edge.** Drag it to the bottom, top, left or right edge and it sits flush there like a drawer handle, turned so its arrow points into the screen. A tab you had placed before goes to the nearest edge. Right-click still puts it back under the tray.
 - **The roll's bonus shows beside your dice again when you roll by hand.** During a Dice So Nice interactive throw, a "+5" or "−1" badge stands next to the dice waiting for you, as in Dicer 1. It hides while you hold the dice and goes once they are thrown. Only you see it, and only on rolls with a flat bonus.

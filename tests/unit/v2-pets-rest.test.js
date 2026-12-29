@@ -5,6 +5,7 @@ import { ACTION_MS, createPets, spotOf } from '../../src/v2/pets/pets.js';
 import {
   besideDice,
   diceInArea,
+  feltSpot,
   fromRestAt,
   placedSpot,
   REST_GAP,
@@ -214,5 +215,65 @@ describe('v2 pet rest spots: beside the dice, or where the player put them (v1 p
     t.pets.refresh();
     expect(t.pets.pet('a').object.position).toEqual({ x: 0.3, y: 0.4 });
     expect(t.pets.pet('me').object.position).toEqual(spotOf(t.me));
+  });
+});
+
+function hexScene({ trayFloor = true, scale = 0.05 } = {}) {
+  const hex = [
+    [-1, 0],
+    [-0.5, -1],
+    [0.5, -1],
+    [1, 0],
+    [0.5, 1],
+    [-0.5, 1],
+  ];
+  const inside = (x, z, d) =>
+    hex.every((a, i) => {
+      const b = hex[(i + 1) % hex.length];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      return ((z - a[1]) * dx - (x - a[0]) * dz) / Math.hypot(dx, dz) >= d - 1e-9;
+    });
+  return {
+    trayFloor,
+    display: { scale },
+    inside,
+    areaToWorld: ({ x, y }) => ({ x: x * 2 - 1, z: y * 2 - 1 }),
+    worldToArea: (x, z) => ({ x: (x + 1) / 2, y: (z + 1) / 2 }),
+    clampDie: vi.fn((_mesh, x, z, inset) => {
+      for (let k = 1; k >= 0; k -= 0.01) {
+        if (inside(x * k, z * k, inset)) return { x: x * k, z: z * k };
+      }
+      return { x: 0, z: 0 };
+    }),
+  };
+}
+
+describe('a pet stays on the felt of a drawn tray', () => {
+  it("keeps the pet's whole footprint inside the felt, away from a slanted rim", () => {
+    const scene = hexScene();
+    const kept = feltSpot(scene, { x: 0.07, y: 0.74 }, 2);
+    expect(scene.clampDie).toHaveBeenCalledWith(null, expect.any(Number), expect.any(Number), 0.1);
+    const w = scene.areaToWorld(kept);
+    expect(scene.inside(w.x, w.z, 0.1)).toBe(true);
+    expect(kept.x).toBeGreaterThan(0.07);
+  });
+
+  it('leaves a spot already on the felt alone', () => {
+    expect(feltSpot(hexScene(), { x: 0.5, y: 0.5 }, 1)).toEqual({ x: 0.5, y: 0.5 });
+  });
+
+  it('changes nothing without a drawn tray or with a Dice So Nice that cannot tell', () => {
+    const spot = { x: 0.07, y: 0.74 };
+    expect(feltSpot(hexScene({ trayFloor: false }), spot, 1)).toBe(spot);
+    expect(feltSpot(null, spot, 1)).toBe(spot);
+    expect(feltSpot({ trayFloor: true, display: { scale: 1 } }, spot, 1)).toBe(spot);
+    const broken = {
+      ...hexScene(),
+      clampDie: () => {
+        throw new Error('no');
+      },
+    };
+    expect(feltSpot(broken, spot, 1)).toBe(spot);
   });
 });

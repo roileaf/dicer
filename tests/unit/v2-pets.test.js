@@ -18,6 +18,7 @@ import {
   tiltQuaternion,
   VIEW_TILT,
 } from '../../src/v2/pets/pets.js';
+import { KIND_FOOTPRINT } from '../../src/pet/chunk/resting.js';
 import { TabletopObject } from '../helpers/dsn-api.js';
 
 const EDGE = 0.04;
@@ -116,6 +117,38 @@ function rested(pet, c) {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('v2 pets on a drawn tray', () => {
+  const onlyMiddle = () => ({
+    trayFloor: true,
+    display: { scale: 0.05 },
+    areaToWorld: ({ x, y }) => ({ x, z: y }),
+    worldToArea: (x, z) => ({ x, y: z }),
+    clampDie: (_m, x, z, inset) => ({
+      x: Math.min(0.8 - inset, Math.max(0.2 + inset, x)),
+      z: Math.min(0.8 - inset, Math.max(0.2 + inset, z)),
+    }),
+  });
+
+  it('starts, walks and is dropped inside the felt, scaled with the pet', async () => {
+    const dice3d = dsn();
+    dice3d.box.diceScene = onlyMiddle();
+    const { pet, settings } = await petOf('owl', {
+      dice3d,
+      user: user('u1', { kind: 'owl', spot: { x: 0.07, y: 0.5 } }),
+      settings: { petScale: 2 },
+    });
+    const room = 0.2 + 0.05 * 2 * KIND_FOOTPRINT.owl;
+    expect(pet.spot.x).toBeCloseTo(room);
+    pet.moveTo({ x: 0.93, y: 0.93 });
+    expect(pet.spot.x).toBeCloseTo(1 - room);
+    expect(pet.spot.y).toBeCloseTo(1 - room);
+    dice3d.box.diceScene.clampDie = (_m, x, z) => ({ x: Math.min(0.6, x), z: Math.min(0.6, z) });
+    pet.refit();
+    expect(pet.spot).toEqual({ x: 0.6, y: 0.6 });
+    expect(settings.petScale).toBe(2);
+  });
+});
 
 describe('v2 pets as DsN tabletop objects (DsN 5.7)', () => {
   it('is an object with its model at its spot, facing the middle, and nothing to bounce off until it comes', async () => {
@@ -640,6 +673,7 @@ describe('v2 pets and the rolls', () => {
       onUserChanged: vi.fn(() => true),
       onViewChanged: vi.fn(() => true),
       onAccessories: vi.fn(() => true),
+      onTrayChanged: vi.fn(() => true),
     };
     registerPetSettings(pets, settings);
     expect(settings.register.mock.calls.map(([, key, o]) => [key, o.scope, o.default])).toEqual([
@@ -676,6 +710,7 @@ describe('v2 pets and the rolls', () => {
     expect(hooks.on.mock.calls.map(([name]) => name)).toEqual([
       'diceSoNiceRollStart',
       'diceSoNiceDiceResult',
+      'diceSoNiceTrayChanged',
       'updateUser',
       'dicer.petAccessoriesChanged',
       'userConnected',

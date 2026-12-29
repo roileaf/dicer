@@ -58,3 +58,19 @@ export function diceInArea(dice3d, meshes) {
   }
   return points;
 }
+
+export function feltSpot(scene, spot, footprint) {
+  if (!scene?.trayFloor || typeof scene.clampDie !== 'function') return spot;
+  if (typeof scene.areaToWorld !== 'function' || typeof scene.worldToArea !== 'function')
+    return spot;
+  const inset = footprint * (scene.display?.scale ?? 0);
+  if (!(inset > 0)) return spot;
+  try {
+    const at = scene.areaToWorld(spot);
+    const kept = scene.clampDie(null, at.x, at.z, inset);
+    const back = scene.worldToArea(kept.x, kept.z);
+    return Number.isFinite(back?.x) && Number.isFinite(back?.y) ? { x: back.x, y: back.y } : spot;
+  } catch {
+    return spot;
+  }
+}

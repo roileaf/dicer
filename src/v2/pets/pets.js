@@ -21,13 +21,12 @@ import { NATURAL_COLORS } from '../../pet/natural-colors.js';
 import { readPet } from '../../pet/pet-for.js';
 import { readPitch, shows } from '../../ui/pet-window.js';
 import { registerCatch } from './catch.js';
-import { besideDice, diceInArea, placedSpot, REST_SPOTS, withPlaced } from './rest.js';
+import { besideDice, diceInArea, feltSpot, placedSpot, REST_SPOTS, withPlaced } from './rest.js';
 import { createPuddle, DOWN, PUDDLE_MS, puddleWait, risen, splatHit } from './splat.js';
 import { createWardrobe } from './wardrobe.js';
 
 const MODULE = 'dicer';
-export const petTint = (kind, color, natural) =>
-  natural ? (NATURAL_COLORS[kind] ?? null) : color;
+export const petTint = (kind, color, natural) => (natural ? (NATURAL_COLORS[kind] ?? null) : color);
 
 export const MAX_PETS = 4;
 const MODEL_FIT = { mimic: 2 };
@@ -157,8 +156,20 @@ export function createPet({
   wardrobe = null,
 }) {
   const { kind, color, natural } = readPet(user);
-  const spot = home ? { x: clamp(home.x), y: clamp(home.y) } : spotOf(user, index);
-  const radius = (KIND_FOOTPRINT[kind] ?? 0.8) * COLLIDER_SHARE;
+  const footprint = KIND_FOOTPRINT[kind] ?? 0.8;
+  const petScale = () => {
+    const v = Number(getSetting('petScale'));
+    return v > 0 ? v : 1;
+  };
+  const inFelt = (at) => {
+    try {
+      return feltSpot(dice3d?.box?.diceScene, at, footprint * petScale());
+    } catch {
+      return at;
+    }
+  };
+  const spot = inFelt(home ? { x: clamp(home.x), y: clamp(home.y) } : spotOf(user, index));
+  const radius = footprint * COLLIDER_SHARE;
   const collider = [{ type: 'cylinder', radius, height: PET_HEIGHT }];
   const object = new TabletopObject(petObjectId(user.id))
     .setModel(modelUrl(kind))
@@ -233,8 +244,9 @@ export function createPet({
   }
 
   function moveTo(at, { hop = false } = {}) {
-    spot.x = clamp(at.x);
-    spot.y = clamp(at.y);
+    const kept = inFelt({ x: clamp(at.x), y: clamp(at.y) });
+    spot.x = kept.x;
+    spot.y = kept.y;
     object.setPosition({ x: spot.x, y: spot.y }).setRotation(facing(spot));
     fit();
     if (hop && present && !action) act('move');
@@ -314,6 +326,7 @@ export function createPet({
     if (present) return false;
     present = true;
     mood = null;
+    moveTo({ ...spot });
     creature.root.visible = true;
     object.setCollider(collider);
     object.setPersistent(true);
@@ -487,6 +500,7 @@ export function createPet({
     leave,
     rest,
     moveTo,
+    refit: () => moveTo({ ...spot }),
     fit,
     dress,
     splat,
@@ -708,6 +722,9 @@ export function createPets({
       return pets.size;
     },
     pet: (userId) => pets.get(userId) ?? null,
+    onTrayChanged() {
+      for (const pet of pets.values()) pet.refit?.();
+    },
     hasLanded: (dice) => !!dice && landed.has(dice),
     refresh,
     onRollStart(_messageId, context) {
@@ -764,7 +781,10 @@ export function createPets({
       redress();
     },
     onViewChanged() {
-      for (const pet of pets.values()) pet.fit();
+      for (const pet of pets.values()) {
+        pet.fit();
+        pet.refit?.();
+      }
     },
   };
 }
@@ -845,6 +865,7 @@ export function registerPets(
     (messageId, context) => void pets.onRollStart(messageId, context),
   );
   hooks.on('diceSoNiceDiceResult', (event) => void pets.onResult(event));
+  hooks.on('diceSoNiceTrayChanged', () => void pets.onTrayChanged());
   hooks.on('updateUser', (user, changes) => void pets.onUserChanged(user, changes));
   hooks.on(ACCESSORIES_HOOK, () => void pets.onAccessories());
   hooks.on('userConnected', () => void pets.refresh());
