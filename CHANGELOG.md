@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.17
 
 - **The dice mode button no longer offers the mode you are already in.** When the GM requires rolling by hand, a player's button read "throw by hand (click: throw by hand)". It now reads "throw by hand (set by the GM)".
 
