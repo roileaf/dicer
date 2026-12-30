@@ -281,19 +281,23 @@ export async function setMode(mode, e = env()) {
 let button = null;
 let group = null;
 
+export function modeLabel(e = env(), mode = currentMode(e)) {
+  const { game } = e;
+  const name = (m) => game.i18n.localize(`DICER.Manual.Name.${m}`);
+  if (modesHere(e).length < 2)
+    return game.i18n.format('DICER.Manual.ButtonLocked', { mode: name(mode) });
+  return game.i18n.format('DICER.Manual.Button', { mode: name(mode), next: name(nextMode(e)) });
+}
+
 export function paint(b = button, e = env()) {
   if (!b) return;
-  const { game } = e;
   const mode = currentMode(e);
   b.dataset.mode = mode;
   b.setAttribute('aria-pressed', String(mode !== 'auto'));
   const icon = b.dataset.place === 'bar' ? b.firstElementChild : b;
   icon?.classList.remove(...Object.values(ICONS));
   icon?.classList.add(ICONS[mode]);
-  const label = game.i18n.format('DICER.Manual.Button', {
-    mode: game.i18n.localize(`DICER.Manual.Name.${mode}`),
-    next: game.i18n.localize(`DICER.Manual.Name.${nextMode(e)}`),
-  });
+  const label = modeLabel(e, mode);
   b.setAttribute('aria-label', label);
   b.dataset.tooltip = label;
 }

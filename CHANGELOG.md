@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The dice mode button no longer offers the mode you are already in.** When the GM requires rolling by hand, a player's button read "throw by hand (click: throw by hand)". It now reads "throw by hand (set by the GM)".
+
 ## 2.0.16
 
 - **The dot after a 6 or 9 no longer touches the digit.** Dice So Nice puts a dot after every 6 and 9, right on top of the digit in wide fonts such as Deco. Dicer now leaves it off dice without both a 6 and a 9, like the d6 and d8, and draws it with a gap on the rest. It steps aside on its own once Dice So Nice ships its own fix.

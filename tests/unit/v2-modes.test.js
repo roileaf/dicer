@@ -5,6 +5,7 @@ import {
   handBlockers,
   manualConfig,
   manualOn,
+  modeLabel,
   modesHere,
   nextMode,
   rolledConfig,
@@ -96,6 +97,19 @@ describe('v2 dice mode switch: hand rolls the GM requires', () => {
     const gm = world({ required: true, gm: true });
     expect(currentMode(gm)).toBe('auto');
     expect(modesHere(gm)).toEqual(['auto', 'manual', 'hand']);
+  });
+
+  it('tells a locked player the GM set the mode, instead of offering it again', () => {
+    const named = (w) => {
+      w.game.i18n.format = (k, d) => `${k}|${d.mode}|${d.next ?? ''}`;
+      return modeLabel(w);
+    };
+    expect(named(world({ required: true }))).toBe(
+      'DICER.Manual.ButtonLocked|DICER.Manual.Name.hand|',
+    );
+    expect(named(world())).toBe(
+      'DICER.Manual.Button|DICER.Manual.Name.auto|DICER.Manual.Name.manual',
+    );
   });
 });
 
